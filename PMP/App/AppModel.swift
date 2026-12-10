@@ -1,6 +1,8 @@
 import AuthenticationServices
 import Foundation
 import Observation
+import UIKit
+import UserNotifications
 
 /// The signed-in session: tokens (kept in the Keychain, refreshed when they run out), the person's
 /// organizations and the one the app works in, and the API client that uses both.
@@ -15,6 +17,8 @@ final class AppModel {
     private(set) var vendors: [Vendor] = []
     private(set) var profile = Profile()
     var signInError: String?
+    /// A tapped notification asks for this tab; MainTabs switches to it and clears it.
+    var openedTab: AppTab?
 
     let config: AppConfig
     @ObservationIgnored private let oidc: OIDCClient
@@ -22,6 +26,8 @@ final class AppModel {
     @ObservationIgnored private var tokens: Tokens?
     @ObservationIgnored private var refreshing: Task<Tokens, Error>?
     @ObservationIgnored private(set) var api: APIClient!
+    /// This phone's push token from Apple, once it gave one.
+    @ObservationIgnored private var pushToken: String?
 
     var service: PMPService { PMPService(api: api) }
 
@@ -112,6 +118,7 @@ final class AppModel {
     }
 
     func signOut() {
+        forgetThisPhone()
         refreshing?.cancel()
         refreshing = nil
         tokens = nil
@@ -146,6 +153,7 @@ final class AppModel {
                 choose(chosen)
             }
             phase = .signedIn
+            await enablePush()
         } catch let error as APIError where error.status == 401 {
             signOut()
         } catch {
@@ -153,6 +161,56 @@ final class AppModel {
             phase = .signedIn
             signInError = Self.describe(error)
         }
+    }
+
+    // ---- push notifications ----
+
+    /// Signed in: ask once whether the app may notify; when it may, get this phone's token from Apple
+    /// (it arrives in pushTokenReceived, on every launch).
+    func enablePush() async {
+        let center = UNUserNotificationCenter.current()
+        let status = await withCheckedContinuation { (done: CheckedContinuation<UNAuthorizationStatus, Never>) in
+            center.getNotificationSettings { done.resume(returning: $0.authorizationStatus) }
+        }
+        switch status {
+        case .notDetermined:
+            guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
+        case .authorized, .provisional, .ephemeral:
+            break
+        default:
+            return   // the person said no; Settings can change that
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func pushTokenReceived(_ token: String) {
+        pushToken = token
+        Task { await registerPhone() }
+    }
+
+    /// Tells the API this phone receives the person's pushes. Quietly gives up: the next launch tries again.
+    private func registerPhone() async {
+        guard phase == .signedIn, organization != nil, let pushToken else { return }
+        try? await service.registerDevice(token: pushToken, environment: Push.environment,
+                                          bundleId: Bundle.main.bundleIdentifier)
+    }
+
+    /// Signing out: this phone stops getting the person's pushes. Uses the token still in hand, since
+    /// signing out forgets it at once; if that token has already run out, the next person to sign in on
+    /// this phone takes the device over.
+    private func forgetThisPhone() {
+        guard let pushToken, let access = tokens?.accessToken, let orgId = api.orgId else { return }
+        var request = URLRequest(url: api.url("/v1/me/devices/\(pushToken)", query: [:]))
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        request.setValue(orgId, forHTTPHeaderField: "X-Org-Id")
+        Task.detached { _ = try? await URLSession.shared.data(for: request) }
+    }
+
+    /// A tapped notification's link: show the tab it is about (once signed in, if the app is just starting).
+    func open(link: String?) {
+        guard let tab = Push.tab(for: link) else { return }
+        openedTab = tab
     }
 
     // ---- tokens ----

@@ -64,11 +64,36 @@ app stays signed in for weeks, so when the API asks (401 `insufficient_user_auth
 Keycloak's sign-in sheet for the password again (and the second step, if set up), then finishes the
 action. Cancelling does nothing.
 
+## Push notifications
+
+Once signed in, the app asks once whether it may send notifications. If you allow it, the phone gets
+its push token from Apple and tells the API (`PUT /v1/me/devices`); signing out removes it. Emergency
+offers, payment reminders and repair updates then arrive as notifications, also as banners while the
+app is open, and tapping one opens its tab (Jobs, Repairs or Home).
+
+Push needs a real iPhone (or a simulator on Apple silicon) and your own Apple identity, because a
+bundle id is unique across all of Apple:
+
+1. On developer.apple.com, Identifiers: register an App ID (for example `com.yourname.pmp`) with
+   **Push Notifications** ticked. Your Team ID is under Membership details.
+2. In `Config/Local.xcconfig` (not in Git):
+
+   ```
+   PMP_BUNDLE_ID = com.yourname.pmp
+   PMP_DEVELOPMENT_TEAM = ABCDE12345
+   ```
+
+3. `xcodegen generate`, then run on your phone. Xcode signs with the push entitlement.
+4. Give the backend the APNs key once (pmp-backend: `deploy/lan/apns-key.sh AuthKey_KEYID.p8 <TEAM_ID>
+   com.yourname.pmp`).
+
+Debug builds register as `sandbox`, Release builds (TestFlight, App Store) as `production`.
+
 Paying sends one idempotency key per attempt: if the answer is lost and you tap Pay again, you are
 not charged twice. A declined payment starts a new attempt.
 
 ## Not done yet
 
 - A real payment provider's sheet for adding cards and bank accounts (only the test account now).
-- Notifications (an emergency offer especially), giving notice, documents.
+- Giving notice, documents. Notifications open their tab, not the exact job or request yet.
 - CI on GitHub's macOS runners.

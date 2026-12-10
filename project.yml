@@ -24,13 +24,15 @@ targets:
       - path: PMP
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pmp.app
+        # Both from Config/*.xcconfig; set yours in Config/Local.xcconfig (see README, "Push notifications")
+        PRODUCT_BUNDLE_IDENTIFIER: $(PMP_BUNDLE_ID)
+        DEVELOPMENT_TEAM: $(PMP_DEVELOPMENT_TEAM)
+        CODE_SIGN_ENTITLEMENTS: PMP/Resources/PMP.entitlements   # aps-environment: push notifications
         PRODUCT_NAME: PMP
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"          # iPhone
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: ""                 # set yours in Xcode (Signing & Capabilities) for a real phone
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: "YES"
@@ -62,7 +64,8 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: "YES"
-        PRODUCT_BUNDLE_IDENTIFIER: com.pmp.app.tests
+        PRODUCT_BUNDLE_IDENTIFIER: $(PMP_BUNDLE_ID).tests
+        DEVELOPMENT_TEAM: $(PMP_DEVELOPMENT_TEAM)
 schemes:
   PMP:
     build:

@@ -263,6 +263,39 @@ struct APITests {
         #expect(properties[kCGImagePropertyPixelHeight] as? Int == 1536)
     }
 
+    // ---- push notifications ----
+
+    @Test func deviceTokensAreLowercaseHex() {
+        #expect(Push.hex(Data([0x00, 0x0f, 0xab, 0xFF])) == "000fabff")
+    }
+
+    @Test func notificationLinksOpenTheirTab() {
+        #expect(Push.tab(for: "/work-orders/7f3a") == .jobs)
+        #expect(Push.tab(for: "/service-requests/1b2c") == .repairs)
+        #expect(Push.tab(for: "/leases/9d/balance") == .home)
+        #expect(Push.tab(for: "https://192.168.68.63/leases/9d") == .home)
+        #expect(Push.tab(for: "/somewhere-else") == nil)
+        #expect(Push.tab(for: nil) == nil)
+    }
+
+    @Test func registeringThisPhoneSendsTheTokenAndEnvironment() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await PMPService(api: client()).registerDevice(token: "abcd", environment: "sandbox", bundleId: "com.pmp.app")
+        let request = try #require(StubProtocol.lastRequest)
+        #expect(request.httpMethod == "PUT")
+        #expect(request.url?.absoluteString == "https://api.test/v1/me/devices")
+        let body = try #require(request.httpBodyStream.map(Self.read))
+        let sent = try JSONSerialization.jsonObject(with: body) as? [String: String]
+        #expect(sent == ["token": "abcd", "environment": "sandbox", "bundleId": "com.pmp.app"])
+    }
+
+    @Test func signingOutOfThisPhoneDeletesIt() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await PMPService(api: client()).unregisterDevice(token: "abcd")
+        #expect(StubProtocol.lastRequest?.httpMethod == "DELETE")
+        #expect(StubProtocol.lastRequest?.url?.absoluteString == "https://api.test/v1/me/devices/abcd")
+    }
+
     private static func properties(_ data: Data) -> [CFString: Any] {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return [:] }
@@ -282,3 +315,4 @@ struct APITests {
         return data
     }
 }
+

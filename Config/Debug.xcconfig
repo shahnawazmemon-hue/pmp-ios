@@ -9,5 +9,10 @@ PMP_OIDC_SCOPE = openid profile email offline_access
 // Shows "Add a test bank account" (the API's fake payment provider); never in Release
 PMP_TEST_PAYMENTS = YES
 
+// The app's identity with Apple. A bundle id is unique across all of Apple, so for a real phone and push
+// use one registered to your team (with Push Notifications) and your Team ID, in Config/Local.xcconfig.
+PMP_BUNDLE_ID = com.pmp.app
+PMP_DEVELOPMENT_TEAM =
+
 // Overrides that stay on this Mac (another address, say): Config/Local.xcconfig, not in Git
 #include? "Local.xcconfig"

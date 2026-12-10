@@ -73,6 +73,16 @@ struct PMPService {
 
     func stopAutopay(_ leaseId: String) async throws { try await api.delete("/v1/leases/\(leaseId)/autopay") }
 
+    // ---- push ----
+
+    /// This phone receives the person's push messages (Apple's device token, in hex).
+    func registerDevice(token: String, environment: String, bundleId: String?) async throws {
+        struct Body: Encodable { let token: String; let environment: String; let bundleId: String? }
+        let _: APIClient.Empty = try await api.put("/v1/me/devices", body: Body(token: token, environment: environment, bundleId: bundleId))
+    }
+
+    func unregisterDevice(token: String) async throws { try await api.delete("/v1/me/devices/\(token)") }
+
     func myVendors() async throws -> [Vendor] { try await api.get("/v1/me/vendors") }
 
     func myWorkOrders() async throws -> [WorkOrder] { try await api.get("/v1/vendor/work-orders") }

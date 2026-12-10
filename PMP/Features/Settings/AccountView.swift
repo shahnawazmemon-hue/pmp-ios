@@ -1,7 +1,9 @@
+import AuthenticationServices
 import SwiftUI
 
 struct AccountView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var payoutAccount: PaymentMethod?
     @State private var choosingPayoutAccount = false
     @State private var error: String?
@@ -54,7 +56,9 @@ struct AccountView: View {
             .sheet(isPresented: $choosingPayoutAccount) {
                 ReceivingAccountPicker(title: "Payouts go to") { methodId in
                     do {
-                        payoutAccount = try await model.service.setPayoutAccount(methodId)
+                        payoutAccount = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                            try await model.service.setPayoutAccount(methodId)
+                        }
                         error = nil
                     } catch {
                         self.error = AppModel.describe(error)

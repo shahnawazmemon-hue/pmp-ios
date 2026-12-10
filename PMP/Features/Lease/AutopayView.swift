@@ -1,9 +1,11 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Pays each rent charge on its due day from a saved method, up to a limit the tenant sets: a
 /// charge above the limit (a rent increase, a large fee) waits for them instead.
 struct AutopayView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(\.dismiss) private var dismiss
     let lease: Lease
 
@@ -64,8 +66,10 @@ struct AutopayView: View {
         busy = true
         defer { busy = false }
         do {
-            _ = try await model.service.setAutopay(lease.id, methodId: methodId, maxAmount: limit,
+            _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                try await model.service.setAutopay(lease.id, methodId: methodId, maxAmount: limit,
                                                    currency: lease.monthlyRent.currency)
+            }
             dismiss()
         } catch {
             self.error = AppModel.describe(error)

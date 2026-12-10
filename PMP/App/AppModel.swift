@@ -74,6 +74,43 @@ final class AppModel {
         }
     }
 
+    /**
+     Signs the same person in again, asking for their password even when Keycloak remembers them, for an
+     action that needs a recent sign-in. Keeps the organization and everything on screen. Throws when the
+     person cancels or signs in as someone else.
+     */
+    func signInAgain(authenticate: (URL) async throws -> URL) async throws {
+        let endpoints = try await oidc.endpoints()
+        let request = oidc.authorizationRequest(endpoints, prompt: "login", loginHint: profile.email)
+        let callback = try await authenticate(request.url)
+        let fresh = try await oidc.redeem(callback: callback, expectedState: request.state, pkce: request.pkce,
+                                          endpoints: endpoints)
+        let who = Self.profile(from: fresh.idToken ?? fresh.accessToken)
+        guard who.subject == profile.subject else {
+            throw APIError(status: 401, code: nil, message: "That was another account. Sign in as \(profile.email ?? "yourself") to go on.")
+        }
+        tokens = fresh
+        store.save(fresh)
+    }
+
+    /// The same, signing in through the system's web sign-in sheet of the view asking.
+    func withRecentSignIn<T>(session: WebAuthenticationSession, _ operation: () async throws -> T) async throws -> T {
+        try await withRecentSignIn(authenticate: { url in
+            try await session.authenticate(using: url, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral)
+        }, operation)
+    }
+
+    /// Runs `operation`; when the API asks for a recent sign-in, signs in again and runs it once more.
+    func withRecentSignIn<T>(authenticate: (URL) async throws -> URL,
+                             _ operation: () async throws -> T) async throws -> T {
+        do {
+            return try await operation()
+        } catch let error as APIError where error.needsRecentSignIn {
+            try await signInAgain(authenticate: authenticate)
+            return try await operation()
+        }
+    }
+
     func signOut() {
         refreshing?.cancel()
         refreshing = nil
@@ -158,6 +195,9 @@ final class AppModel {
     }
 
     static func describe(_ error: Error) -> String {
+        if let sheet = error as? ASWebAuthenticationSessionError, sheet.code == .canceledLogin {
+            return "Sign-in was cancelled, so nothing was done."
+        }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .secureConnectionFailed:

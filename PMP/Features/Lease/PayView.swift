@@ -1,9 +1,11 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Pays an amount on the lease with one of the person's saved methods. Each attempt carries one
 /// idempotency key: if the answer is lost and they tap again, the API does not charge twice.
 struct PayView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(\.dismiss) private var dismiss
     let lease: Lease
     let suggested: Decimal
@@ -91,7 +93,9 @@ struct PayView: View {
 
     private func addTestBank() async {
         do {
-            let added = try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
+            let added = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
+            }
             await loadMethods()
             methodId = added.id
         } catch {
@@ -104,8 +108,11 @@ struct PayView: View {
         busy = true
         defer { busy = false }
         do {
-            let payment = try await model.service.pay(leaseId: lease.id, methodId: methodId, amount: amount,
-                                                      currency: lease.monthlyRent.currency, idempotencyKey: attempt)
+            // Paying needs a sign-in from the last few minutes: asked here when it is older
+            let payment = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                try await model.service.pay(leaseId: lease.id, methodId: methodId, amount: amount,
+                                            currency: lease.monthlyRent.currency, idempotencyKey: attempt)
+            }
             if payment.status == "FAILED" {
                 // Declined by the bank or card network: nothing was taken; another attempt is a new payment
                 error = payment.failureMessage ?? "The payment was declined."

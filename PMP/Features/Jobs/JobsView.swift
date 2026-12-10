@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// A vendor's jobs (offered and in progress first) and what they are owed.
@@ -90,6 +91,7 @@ private struct JobRow: View {
 /// Money for a paid invoice, waiting for the vendor to choose where it goes.
 private struct CollectRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     let payout: Payout
     let collected: () async -> Void
     @State private var choosing = false
@@ -108,7 +110,9 @@ private struct CollectRow: View {
         .sheet(isPresented: $choosing) {
             ReceivingAccountPicker(title: "Collect \(Format.money(payout.amount))") { methodId in
                 do {
-                    _ = try await model.service.collect(payout.id, methodId: methodId)
+                    _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                        try await model.service.collect(payout.id, methodId: methodId)
+                    }
                     await collected()
                 } catch {
                     self.error = AppModel.describe(error)
@@ -121,6 +125,7 @@ private struct CollectRow: View {
 /// Picks one of the person's bank accounts that can receive money (or adds a test one in debug builds).
 struct ReceivingAccountPicker: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(\.dismiss) private var dismiss
     let title: String
     let chosen: (String) async -> Void
@@ -162,7 +167,9 @@ struct ReceivingAccountPicker: View {
 
     private func addTestBank() async {
         do {
-            _ = try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
+            _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
+            }
             await load()
         } catch {
             self.error = AppModel.describe(error)

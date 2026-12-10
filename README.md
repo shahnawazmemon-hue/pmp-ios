@@ -59,6 +59,11 @@ upright copies without metadata: lists load the 480 px copy, opening a photo the
 Photos are redrawn on the phone before they leave it: a plain JPEG, at most 2048 px, with no location
 or camera details. They go straight to storage through a signed link; the token never goes with them.
 
+Paying, adding a way to pay, autopay and payout accounts need a sign-in from the last 5 minutes: the
+app stays signed in for weeks, so when the API asks (401 `insufficient_user_authentication`) it opens
+Keycloak's sign-in sheet for the password again (and the second step, if set up), then finishes the
+action. Cancelling does nothing.
+
 Paying sends one idempotency key per attempt: if the answer is lost and you tap Pay again, you are
 not charged twice. A declined payment starts a new attempt.
 

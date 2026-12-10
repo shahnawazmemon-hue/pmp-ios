@@ -1,17 +1,23 @@
 import Foundation
+import ImageIO
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 @testable import PMP
 
 /// Answers every request from a closure instead of the network.
 nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
     nonisolated(unsafe) static var lastRequest: URLRequest?
+    /// Every request since the last reset, in order.
+    nonisolated(unsafe) static var requests: [URLRequest] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.lastRequest = request
+        Self.requests.append(request)
         let (status, data) = Self.handler?(request) ?? (500, Data())
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
                                        headerFields: ["Content-Type": "application/json"])!
@@ -121,5 +127,96 @@ struct APITests {
     @Test func calendarDatesNeverShiftWithTheTimeZone() {
         #expect(Format.day("2027-03-01").contains("2027"))
         #expect(Format.label("PENDING_APPROVAL") == "Pending approval")
+    }
+
+    // ---- photos and ratings ----
+
+    @Test func aPhotoGoesStraightToStorageWithoutTheToken() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { request in
+            switch (request.httpMethod ?? "", request.url?.path() ?? "") {
+            case ("POST", "/v1/documents/uploads"):
+                return (201, Data(#"""
+                {"documentId":"d1","uploadUrl":"https://files.test/pmp-documents/o1/d1?X-Amz-Signature=abc",
+                 "headers":{"Content-Type":"image/jpeg"},"expiresAt":"2027-03-01T17:30:00Z"}
+                """#.utf8))
+            case ("PUT", _):
+                return (200, Data())
+            default:
+                return (200, Data(#"""
+                {"id":"d1","ownerType":"SERVICE_REQUEST","ownerId":"r1","kind":"PHOTO","fileName":"p.jpg",
+                 "contentType":"image/jpeg","sizeBytes":3,"status":"AVAILABLE","uploadedBy":"t","createdAt":"2027-03-01T17:00:00Z",
+                 "availableAt":"2027-03-01T17:00:05Z"}
+                """#.utf8))
+            }
+        }
+        let photo = try await PMPService(api: client()).addPhoto(Data([1, 2, 3]), toRequest: "r1", name: "p.jpg")
+        #expect(photo.status == "AVAILABLE")
+        let seen = StubProtocol.requests
+        #expect(seen.map { $0.httpMethod ?? "" } == ["POST", "PUT", "POST"])
+        let put = seen[1]
+        #expect(put.url?.host() == "files.test")
+        #expect(put.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(put.value(forHTTPHeaderField: "X-Org-Id") == nil)
+        #expect(put.value(forHTTPHeaderField: "Content-Type") == "image/jpeg")
+        #expect(seen[2].url?.path() == "/v1/documents/d1/complete")
+    }
+
+    @Test func anUnratedJobIsNilNotAnError() async throws {
+        StubProtocol.handler = { _ in (404, Data()) }
+        let rating = try await PMPService(api: client()).rating("w1")
+        #expect(rating == nil)
+    }
+
+    @Test func aBlankCommentIsLeftOut() async throws {
+        StubProtocol.handler = { _ in
+            (201, Data(#"{"workOrderId":"w1","vendorId":"v1","stars":5,"comment":null,"ratedBy":"t","ratedAt":"2027-03-02T09:00:00Z"}"#.utf8))
+        }
+        _ = try await PMPService(api: client()).rate("w1", stars: 5, comment: "  ")
+        let body = try #require(StubProtocol.lastRequest?.httpBodyStream.map(Self.read))
+        let sent = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+        #expect(sent?["stars"] as? Int == 5)
+        #expect(sent?["comment"] == nil)
+    }
+
+    @Test func photosLoseTheirLocationAndShrink() throws {
+        let original = UIGraphicsImageRenderer(size: CGSize(width: 4000, height: 3000)).jpegData(withCompressionQuality: 0.9) { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4000, height: 3000))
+        }
+        // Add a GPS position, as a camera would
+        let source = try #require(CGImageSourceCreateWithData(original as CFData, nil))
+        let tagged = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(tagged, UTType.jpeg.identifier as CFString, 1, nil))
+        let gps: [CFString: Any] = [kCGImagePropertyGPSLatitude: 41.8789, kCGImagePropertyGPSLatitudeRef: "N",
+                                    kCGImagePropertyGPSLongitude: 87.6359, kCGImagePropertyGPSLongitudeRef: "W"]
+        CGImageDestinationAddImageFromSource(destination, source, 0, [kCGImagePropertyGPSDictionary: gps] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        #expect(Self.properties(tagged as Data)[kCGImagePropertyGPSDictionary] != nil)
+
+        let sent = try #require(PhotoPrep.jpeg(from: tagged as Data))
+        let properties = Self.properties(sent)
+        #expect(properties[kCGImagePropertyGPSDictionary] == nil)
+        #expect(properties[kCGImagePropertyPixelWidth] as? Int == 2048)
+        #expect(properties[kCGImagePropertyPixelHeight] as? Int == 1536)
+    }
+
+    private static func properties(_ data: Data) -> [CFString: Any] {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return [:] }
+        return properties
+    }
+
+    private static func read(_ stream: InputStream) -> Data {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
     }
 }

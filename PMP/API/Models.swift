@@ -167,7 +167,7 @@ struct WorkOrder: Codable, Hashable, Identifiable {
     var id: String
     var requestId: String
     var vendorId: String
-    var status: String              // OFFERED, ACCEPTED, DECLINED, IN_PROGRESS, COMPLETED
+    var status: String              // OFFERED, ACCEPTED, DECLINED, LAPSED, IN_PROGRESS, COMPLETED
     var quote: Money?
     var invoice: Money?
     var notes: String?
@@ -175,6 +175,44 @@ struct WorkOrder: Codable, Hashable, Identifiable {
     var acceptedAt: String?
     var checkedInAt: String?
     var completedAt: String?
+    /// Offered by the platform (an emergency): it lapses at `answerBy` if not accepted.
+    var autoOffered: Bool?
+    var answerBy: String?
+}
+
+/// A vendor's rating for one job (GET /v1/work-orders/{id}/rating).
+struct Rating: Codable, Hashable {
+    var workOrderId: String
+    var vendorId: String
+    var stars: Int
+    var comment: String?
+    var ratedBy: String
+    var ratedAt: String
+}
+
+/// A file on a request, a lease or a property (GET /v1/documents).
+struct Document: Codable, Hashable, Identifiable {
+    var id: String
+    var ownerType: String
+    var ownerId: String
+    var kind: String                // PHOTO, VIDEO, INVOICE, ...
+    var fileName: String
+    var contentType: String
+    var sizeBytes: Int
+    var status: String              // PENDING_UPLOAD, AVAILABLE, REJECTED
+    var createdAt: String
+}
+
+struct UploadTicket: Codable, Hashable {
+    var documentId: String
+    var uploadUrl: URL
+    var headers: [String: String]
+    var expiresAt: String
+}
+
+struct DownloadLink: Codable, Hashable {
+    var url: URL
+    var expiresAt: String
 }
 
 /// A job as the vendor sees it (GET /v1/work-orders/{id}/job).

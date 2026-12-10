@@ -123,6 +123,53 @@ struct PMPService {
     }
 
     /// "1850.5" -> "1850.50": the API takes amounts as plain decimal strings.
+    // ---- photos and ratings ----
+
+    func workOrders(forRequest requestId: String) async throws -> [WorkOrder] {
+        try await api.get("/v1/service-requests/\(requestId)/work-orders")
+    }
+
+    func photos(ofRequest requestId: String) async throws -> [Document] {
+        let all: [Document] = try await api.get("/v1/documents", query: ["ownerType": "SERVICE_REQUEST", "ownerId": requestId])
+        return all.filter { $0.kind == "PHOTO" && $0.status == "AVAILABLE" }
+    }
+
+    func downloadLink(_ documentId: String) async throws -> DownloadLink {
+        try await api.get("/v1/documents/\(documentId)/download")
+    }
+
+    /// A JPEG onto a request: the API signs the upload for this exact size and type, the phone sends it
+    /// straight to storage, then the API checks it arrived.
+    func addPhoto(_ jpeg: Data, toRequest requestId: String, name: String) async throws -> Document {
+        struct Body: Encodable {
+            let ownerType = "SERVICE_REQUEST"
+            let ownerId: String
+            let kind = "PHOTO"
+            let fileName: String
+            let contentType = "image/jpeg"
+            let sizeBytes: Int
+        }
+        let ticket: UploadTicket = try await api.post("/v1/documents/uploads",
+                                                      body: Body(ownerId: requestId, fileName: name, sizeBytes: jpeg.count))
+        try await api.upload(jpeg, to: ticket.uploadUrl, headers: ticket.headers)
+        return try await api.post("/v1/documents/\(ticket.documentId)/complete", body: APIClient.Empty())
+    }
+
+    /// Nil when the job has not been rated (the API answers 404).
+    func rating(_ workOrderId: String) async throws -> Rating? {
+        do {
+            return try await api.get("/v1/work-orders/\(workOrderId)/rating") as Rating
+        } catch let error as APIError where error.status == 404 {
+            return nil
+        }
+    }
+
+    func rate(_ workOrderId: String, stars: Int, comment: String) async throws -> Rating {
+        struct Body: Encodable { let stars: Int; let comment: String? }
+        let text = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await api.post("/v1/work-orders/\(workOrderId)/rating", body: Body(stars: stars, comment: text.isEmpty ? nil : text))
+    }
+
     static func plain(_ amount: Decimal) -> String {
         var value = amount
         var rounded = Decimal()

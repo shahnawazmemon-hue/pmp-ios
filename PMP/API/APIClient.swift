@@ -64,6 +64,19 @@ final class APIClient {
 
     struct Empty: Codable {}
 
+    /// Sends a file to a signed upload link: no token and no organization, the signature is the permission.
+    func upload(_ data: Data, to url: URL, headers: [String: String]) async throws {
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        let (body, response) = try await urlSession.upload(for: request, from: data)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIError(status: status, code: nil, message: "The photo did not upload (\(status)).")
+        }
+        _ = body
+    }
+
     func url(_ path: String, query: [String: String?]) -> URL {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }

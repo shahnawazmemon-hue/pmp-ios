@@ -13,6 +13,7 @@ struct JobView: View {
     @State private var error: String?
     @State private var declining = false
     @State private var completing = false
+    @State private var photoRevision = 0
 
     var body: some View {
         LoadableView(state: job, retry: load) { job in
@@ -27,6 +28,17 @@ struct JobView: View {
                         Text("\(Format.label(job.request.category)) · \(Format.label(job.request.urgency))")
                             .foregroundStyle(job.request.urgency == "EMERGENCY" ? .red : .secondary)
                         if let description = job.request.description { Text(description) }
+                        if job.workOrder.status == "OFFERED", job.workOrder.autoOffered == true, let answerBy = job.workOrder.answerBy {
+                            Label("Emergency: accept by \(Format.dateTime(answerBy)) or it goes to another vendor",
+                                  systemImage: "timer")
+                                .font(.callout.weight(.semibold)).foregroundStyle(.red)
+                        }
+                    }
+                }
+                Section("Photos") {
+                    RequestPhotos(requestId: job.request.id, revision: photoRevision)
+                    if job.workOrder.status == "ACCEPTED" || job.workOrder.status == "IN_PROGRESS" {
+                        AddPhotosButton(requestId: job.request.id) { photoRevision += 1 }
                     }
                 }
                 Section("Where") {
@@ -43,7 +55,10 @@ struct JobView: View {
                 }
                 Section { actions(job) }
             }
-            .refreshable { await load() }
+            .refreshable {
+                photoRevision += 1
+                await load()
+            }
         }
         .navigationTitle("Job")
         .navigationBarTitleDisplayMode(.inline)
@@ -77,6 +92,8 @@ struct JobView: View {
         case "COMPLETED":
             Label("Done \(Format.dateTime(job.workOrder.completedAt))", systemImage: "checkmark.seal")
             if let invoice = job.workOrder.invoice { LabeledContent("Invoiced", value: Format.money(invoice)) }
+        case "LAPSED":
+            Text("Not accepted in time: the job went to another vendor.").foregroundStyle(.secondary)
         default:
             Text(Format.label(job.workOrder.status)).foregroundStyle(.secondary)
         }

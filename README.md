@@ -50,9 +50,12 @@ Overrides for your machine only go in `Config/Local.xcconfig` (ignored by Git). 
 | Tab | What |
 |---|---|
 | Home | the lease (opens straight into it when there is one): the address, what you owe, Pay, autopay with a limit, open charges, payments |
-| Repairs | what you reported and how far it got; report a new problem with kind, urgency and details |
-| Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; invoices and money waiting to be collected |
+| Repairs | what you reported and how far it got; report a new problem with kind, urgency, details and up to 6 photos; on a request: its photos (add more), and stars for the vendor once it is fixed |
+| Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; the reported photos, and adding your own while on the job; emergency offers show the time to accept by; invoices and money waiting to be collected |
 | Account | name and email, the property manager (switch if there are several), the bank account money owed to you goes to, sign out |
+
+Photos are redrawn on the phone before they leave it: a plain JPEG, at most 2048 px, with no location
+or camera details. They go straight to storage through a signed link; the token never goes with them.
 
 Paying sends one idempotency key per attempt: if the answer is lost and you tap Pay again, you are
 not charged twice. A declined payment starts a new attempt.
@@ -60,5 +63,5 @@ not charged twice. A declined payment starts a new attempt.
 ## Not done yet
 
 - A real payment provider's sheet for adding cards and bank accounts (only the test account now).
-- Photos with repair reports, notifications, giving notice, documents.
+- Notifications (an emergency offer especially), giving notice, documents.
 - CI on GitHub's macOS runners.

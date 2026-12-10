@@ -54,6 +54,8 @@ Overrides for your machine only go in `Config/Local.xcconfig` (ignored by Git). 
 | Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; the reported photos, and adding your own while on the job; emergency offers show the time to accept by; invoices and money waiting to be collected |
 | Account | name and email, the property manager (switch if there are several), the bank account money owed to you goes to, sign out |
 
+After upload the server scans each photo for malware (a few seconds, shown as "Checking") and makes
+upright copies without metadata: lists load the 480 px copy, opening a photo the 1600 px one.
 Photos are redrawn on the phone before they leave it: a plain JPEG, at most 2048 px, with no location
 or camera details. They go straight to storage through a signed link; the token never goes with them.
 

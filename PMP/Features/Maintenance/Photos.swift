@@ -82,9 +82,20 @@ struct RequestPhotos: View {
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 6)], spacing: 6) {
                     ForEach(photos) { photo in
-                        Button { shown = photo } label: { RemotePhoto(document: photo, fill: true) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Photo \(Format.dateTime(photo.createdAt))")
+                        if photo.isReady {
+                            Button { shown = photo } label: { RemotePhoto(document: photo, rendition: .thumb, fill: true) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Photo \(Format.dateTime(photo.createdAt))")
+                        } else {
+                            // Scanned for malware before anyone can open it: a few seconds
+                            VStack(spacing: 4) {
+                                ProgressView()
+                                Text("Checking").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 90, maxHeight: 90)
+                            .background(.quaternary, in: .rect(cornerRadius: 8))
+                            .accessibilityLabel("Photo being checked")
+                        }
                     }
                 }
             }
@@ -92,18 +103,25 @@ struct RequestPhotos: View {
         .task(id: "\(requestId)-\(revision)") { await load() }
         .fullScreenCover(item: $shown) { photo in
             NavigationStack {
-                RemotePhoto(document: photo, fill: false)
+                RemotePhoto(document: photo, rendition: .display, fill: false)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { shown = nil } } }
             }
         }
     }
 
     private func load() async {
-        do {
-            photos = try await model.service.photos(ofRequest: requestId)
-            error = nil
-        } catch {
-            self.error = AppModel.describe(error)
+        // While a photo is still being checked, look again every two seconds (up to a minute)
+        for _ in 0..<30 {
+            do {
+                photos = try await model.service.photos(ofRequest: requestId)
+                error = nil
+            } catch {
+                self.error = AppModel.describe(error)
+                return
+            }
+            guard photos.contains(where: { !$0.isReady }) else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { return }
         }
     }
 }
@@ -111,6 +129,7 @@ struct RequestPhotos: View {
 private struct RemotePhoto: View {
     @Environment(AppModel.self) private var model
     let document: Document
+    let rendition: Rendition
     let fill: Bool
     @State private var url: URL?
 
@@ -135,7 +154,7 @@ private struct RemotePhoto: View {
                maxHeight: fill ? 90 : nil)
         .clipShape(.rect(cornerRadius: fill ? 8 : 0))
         .contentShape(.rect)
-        .task(id: document.id) { url = try? await model.service.downloadLink(document.id).url }
+        .task(id: document.id) { url = try? await model.service.downloadLink(document.id, rendition: rendition).url }
     }
 }
 

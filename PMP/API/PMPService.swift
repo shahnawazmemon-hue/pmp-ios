@@ -131,11 +131,12 @@ struct PMPService {
 
     func photos(ofRequest requestId: String) async throws -> [Document] {
         let all: [Document] = try await api.get("/v1/documents", query: ["ownerType": "SERVICE_REQUEST", "ownerId": requestId])
-        return all.filter { $0.kind == "PHOTO" && $0.status == "AVAILABLE" }
+        // Being scanned (a few seconds after upload) or ready
+        return all.filter { $0.kind == "PHOTO" && ($0.status == "AVAILABLE" || $0.status == "PROCESSING") }
     }
 
-    func downloadLink(_ documentId: String) async throws -> DownloadLink {
-        try await api.get("/v1/documents/\(documentId)/download")
+    func downloadLink(_ documentId: String, rendition: Rendition? = nil) async throws -> DownloadLink {
+        try await api.get("/v1/documents/\(documentId)/download", query: ["rendition": rendition?.rawValue])
     }
 
     /// A JPEG onto a request: the API signs the upload for this exact size and type, the phone sends it

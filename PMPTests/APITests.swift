@@ -145,13 +145,14 @@ struct APITests {
             default:
                 return (200, Data(#"""
                 {"id":"d1","ownerType":"SERVICE_REQUEST","ownerId":"r1","kind":"PHOTO","fileName":"p.jpg",
-                 "contentType":"image/jpeg","sizeBytes":3,"status":"AVAILABLE","uploadedBy":"t","createdAt":"2027-03-01T17:00:00Z",
+                 "contentType":"image/jpeg","sizeBytes":3,"status":"PROCESSING","uploadedBy":"t","createdAt":"2027-03-01T17:00:00Z",
                  "availableAt":"2027-03-01T17:00:05Z"}
                 """#.utf8))
             }
         }
         let photo = try await PMPService(api: client()).addPhoto(Data([1, 2, 3]), toRequest: "r1", name: "p.jpg")
-        #expect(photo.status == "AVAILABLE")
+        #expect(photo.status == "PROCESSING")      // scanned for malware next, then available
+        #expect(!photo.isReady)
         let seen = StubProtocol.requests
         #expect(seen.map { $0.httpMethod ?? "" } == ["POST", "PUT", "POST"])
         let put = seen[1]
@@ -160,6 +161,31 @@ struct APITests {
         #expect(put.value(forHTTPHeaderField: "X-Org-Id") == nil)
         #expect(put.value(forHTTPHeaderField: "Content-Type") == "image/jpeg")
         #expect(seen[2].url?.path() == "/v1/documents/d1/complete")
+    }
+
+    @Test func photosBeingCheckedAreListedAndThumbnailsAskedFor() async throws {
+        StubProtocol.handler = { request in
+            if request.url?.path() == "/v1/documents" {
+                return (200, Data(#"""
+                [{"id":"a","ownerType":"SERVICE_REQUEST","ownerId":"r1","kind":"PHOTO","fileName":"a.jpg","contentType":"image/jpeg",
+                  "sizeBytes":9,"status":"AVAILABLE","createdAt":"2027-03-01T17:00:00Z","renditions":["thumb","display"]},
+                 {"id":"b","ownerType":"SERVICE_REQUEST","ownerId":"r1","kind":"PHOTO","fileName":"b.jpg","contentType":"image/jpeg",
+                  "sizeBytes":9,"status":"PROCESSING","createdAt":"2027-03-01T17:01:00Z","renditions":[]},
+                 {"id":"c","ownerType":"SERVICE_REQUEST","ownerId":"r1","kind":"INVOICE","fileName":"c.pdf","contentType":"application/pdf",
+                  "sizeBytes":9,"status":"AVAILABLE","createdAt":"2027-03-01T17:02:00Z"}]
+                """#.utf8))
+            }
+            return (200, Data(#"{"url":"https://files.test/a.thumb.jpg","expiresAt":"2027-03-01T17:05:00Z"}"#.utf8))
+        }
+        let service = PMPService(api: client())
+        let photos = try await service.photos(ofRequest: "r1")
+        #expect(photos.map(\.id) == ["a", "b"])
+        #expect(photos.map(\.isReady) == [true, false])
+
+        _ = try await service.downloadLink("a", rendition: .thumb)
+        #expect(StubProtocol.lastRequest?.url?.absoluteString == "https://api.test/v1/documents/a/download?rendition=thumb")
+        _ = try await service.downloadLink("a")
+        #expect(StubProtocol.lastRequest?.url?.absoluteString == "https://api.test/v1/documents/a/download")
     }
 
     @Test func anUnratedJobIsNilNotAnError() async throws {

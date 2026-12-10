@@ -199,8 +199,17 @@ struct Document: Codable, Hashable, Identifiable {
     var fileName: String
     var contentType: String
     var sizeBytes: Int
-    var status: String              // PENDING_UPLOAD, AVAILABLE, REJECTED
+    var status: String              // PENDING_UPLOAD, PROCESSING (being scanned), AVAILABLE, REJECTED, EXPIRED
     var createdAt: String
+    /// Copies of a photo: "thumb" (480 px) and "display" (1600 px), upright and without metadata
+    var renditions: [String]?
+
+    var isReady: Bool { status == "AVAILABLE" }
+}
+
+/// Which copy of a photo to download; a missing copy gives the original.
+enum Rendition: String {
+    case thumb, display, original
 }
 
 struct UploadTicket: Codable, Hashable {

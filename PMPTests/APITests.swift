@@ -11,6 +11,8 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var lastRequest: URLRequest?
     /// Every request since the last reset, in order.
     nonisolated(unsafe) static var requests: [URLRequest] = []
+    /// Extra response headers for the next answers (reset by the tests that set them).
+    nonisolated(unsafe) static var headers: [String: String] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -20,7 +22,7 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         Self.requests.append(request)
         let (status, data) = Self.handler?(request) ?? (500, Data())
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
-                                       headerFields: ["Content-Type": "application/json"])!
+                                       headerFields: ["Content-Type": "application/json"].merging(Self.headers) { $1 })!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
@@ -75,6 +77,40 @@ struct APITests {
         let api = client(unauthorized: { signedOut = true })
         _ = try? await api.get("/v1/me/leases") as [Lease]
         #expect(signedOut)
+    }
+
+    @Test func anActionNeedingARecentSignInAsksForOneInsteadOfSigningOut() async {
+        StubProtocol.headers = ["WWW-Authenticate": #"Bearer error="insufficient_user_authentication", max_age=300"#]
+        defer { StubProtocol.headers = [:] }
+        StubProtocol.handler = { _ in
+            (401, Data(#"{"detail":"For your security, sign in again to pay.","code":"auth.recent-sign-in"}"#.utf8))
+        }
+        var signedOut = false
+        let api = client(unauthorized: { signedOut = true })
+        do {
+            let _: Lease = try await api.post("/v1/leases/l1/payments", body: APIClient.Empty())
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error.needsRecentSignIn)
+            #expect(error.message == "For your security, sign in again to pay.")
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+        #expect(!signedOut)
+    }
+
+    @Test func signingInAgainAsksForThePassword() throws {
+        let config = AppConfig(apiBaseURL: URL(string: "https://api.test")!, issuer: URL(string: "https://kc.test/realms/pmp")!,
+                               clientID: "pmp-ios", redirectURI: URL(string: "com.pmp.app:/oauth2redirect")!,
+                               testPayments: false)
+        let endpoints = OIDCClient.Endpoints(authorization_endpoint: URL(string: "https://kc.test/auth")!,
+                                             token_endpoint: URL(string: "https://kc.test/token")!, end_session_endpoint: nil)
+        let request = OIDCClient(config: config).authorizationRequest(endpoints, prompt: "login", loginHint: "t@example.com")
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.first { $0.name == "prompt" }?.value == "login")
+        #expect(items.first { $0.name == "login_hint" }?.value == "t@example.com")
+        let plain = OIDCClient(config: config).authorizationRequest(endpoints)
+        #expect(!(plain.url.query() ?? "").contains("prompt"))
     }
 
     @Test func leasesDecodeAsTheAPISendsThem() throws {

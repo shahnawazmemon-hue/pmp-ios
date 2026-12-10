@@ -34,7 +34,10 @@ struct OIDCClient {
     }
 
     /// The URL to open in the sign-in sheet, with the values to check and redeem the answer.
-    func authorizationRequest(_ endpoints: Endpoints) -> (url: URL, state: String, pkce: PKCE) {
+    /// `prompt: "login"` asks for the password (and second step) even when Keycloak remembers the person;
+    /// `loginHint` fills in who.
+    func authorizationRequest(_ endpoints: Endpoints, prompt: String? = nil,
+                              loginHint: String? = nil) -> (url: URL, state: String, pkce: PKCE) {
         let pkce = PKCE()
         let state = PKCE.random(bytes: 16)
         var components = URLComponents(url: endpoints.authorization_endpoint, resolvingAgainstBaseURL: false)!
@@ -47,6 +50,8 @@ struct OIDCClient {
             URLQueryItem(name: "code_challenge", value: pkce.challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
+        if let prompt { components.queryItems?.append(URLQueryItem(name: "prompt", value: prompt)) }
+        if let loginHint { components.queryItems?.append(URLQueryItem(name: "login_hint", value: loginHint)) }
         return (components.url!, state, pkce)
     }
 

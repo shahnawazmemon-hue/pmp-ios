@@ -8,6 +8,12 @@ struct APIError: LocalizedError, Equatable {
 
     var errorDescription: String? { message }
 
+    /// The code of an answer asking the person to sign in again before an action (paying, payouts).
+    static let recentSignIn = "auth.recent-sign-in"
+
+    /// Signed in too long ago for this action: sign in again (prompt=login), then repeat it.
+    var needsRecentSignIn: Bool { code == Self.recentSignIn }
+
     static func from(status: Int, data: Data) -> APIError {
         struct Problem: Decodable { let detail: String?; let title: String?; let error: String?; let code: String? }
         let problem = try? JSONDecoder().decode(Problem.self, from: data)
@@ -101,6 +107,12 @@ final class APIClient {
         let (data, response) = try await urlSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
+            // OAuth step-up (RFC 9470): the session is fine, this action needs a fresh sign-in
+            let challenge = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "WWW-Authenticate") ?? ""
+            if status == 401, challenge.contains("insufficient_user_authentication") {
+                let answer = APIError.from(status: status, data: data)
+                throw APIError(status: 401, code: APIError.recentSignIn, message: answer.message)
+            }
             if status == 401 { unauthorized() }
             throw APIError.from(status: status, data: data)
         }

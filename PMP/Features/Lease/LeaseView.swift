@@ -5,6 +5,10 @@ struct LeaseView: View {
     @Environment(AppModel.self) private var model
     let lease: Lease
 
+    @State private var home: Home?
+    @State private var autopay: Autopay?
+    @State private var autopayLoaded = false
+    @State private var settingAutopay = false
     @State private var balance: LeaseBalance?
     @State private var charges: [Charge] = []
     @State private var payments: [Payment] = []
@@ -44,7 +48,31 @@ struct LeaseView: View {
                 Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
 
+            Section {
+                if !autopayLoaded {
+                    ProgressView()
+                } else if let autopay {
+                    LabeledContent("Autopay", value: "On")
+                    Text("Each rent charge is paid on its due day, up to \(Format.money(autopay.maxAmount)).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Turn off autopay", role: .destructive) { Task { await stopAutopay() } }
+                } else {
+                    Button("Set up autopay") { settingAutopay = true }
+                        .disabled(lease.status != "ACTIVE")
+                }
+            } header: {
+                Text("Autopay")
+            }
+
             Section("Your lease") {
+                if let home {
+                    LabeledContent("Address") {
+                        VStack(alignment: .trailing) {
+                            Text(home.street)
+                            Text(home.town).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 LabeledContent("Rent", value: "\(Format.money(lease.monthlyRent)) on day \(lease.dueDay)")
                 LabeledContent("Term", value: "\(Format.day(lease.startDate)) – \(Format.day(lease.endDate))")
                 LabeledContent("Deposit", value: Format.money(lease.securityDeposit))
@@ -76,11 +104,24 @@ struct LeaseView: View {
                 }
             }
         }
-        .navigationTitle("Your home")
+        .navigationTitle(home?.street ?? "Your home")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $paying, onDismiss: { Task { await load() } }) {
             PayView(lease: lease, suggested: balance?.amountDue.amount ?? lease.monthlyRent.amount)
+        }
+        .sheet(isPresented: $settingAutopay, onDismiss: { Task { await load() } }) {
+            AutopayView(lease: lease)
+        }
+    }
+
+    private func stopAutopay() async {
+        do {
+            try await model.service.stopAutopay(lease.id)
+            autopay = nil
+        } catch {
+            self.error = AppModel.describe(error)
         }
     }
 
@@ -93,7 +134,12 @@ struct LeaseView: View {
             async let b = model.service.balance(lease.id)
             async let c = model.service.charges(lease.id)
             async let p = model.service.payments(lease.id)
+            async let h = model.service.home(lease.id)
+            async let a = model.service.autopay(lease.id)
             let (balance, charges, payments) = try await (b, c, p)
+            home = try? await h
+            autopay = try? await a
+            autopayLoaded = true
             withAnimation {
                 self.balance = balance
                 self.charges = charges

@@ -133,3 +133,83 @@ enum Urgency: String, CaseIterable, Identifiable, Codable {
         }
     }
 }
+
+// ---- round 2: where, autopay, vendors ----
+
+/// Where a lease is (GET /v1/leases/{id}/home).
+struct Home: Codable, Hashable {
+    var propertyId: String
+    var line1: String
+    var city: String
+    var region: String?
+    var postalCode: String?
+    var countryCode: String?
+    var unit: String?
+
+    var street: String { unit.map { "\(line1), unit \($0)" } ?? line1 }
+    var town: String { [city, region, postalCode].compactMap { $0 }.joined(separator: " ") }
+}
+
+struct Autopay: Codable, Hashable {
+    var leaseId: String
+    var methodId: String
+    var maxAmount: Money
+    var createdAt: String
+}
+
+struct Vendor: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var trades: [String]
+}
+
+struct WorkOrder: Codable, Hashable, Identifiable {
+    var id: String
+    var requestId: String
+    var vendorId: String
+    var status: String              // OFFERED, ACCEPTED, DECLINED, IN_PROGRESS, COMPLETED
+    var quote: Money?
+    var invoice: Money?
+    var notes: String?
+    var offeredAt: String
+    var acceptedAt: String?
+    var checkedInAt: String?
+    var completedAt: String?
+}
+
+/// A job as the vendor sees it (GET /v1/work-orders/{id}/job).
+struct Job: Codable, Hashable {
+    struct Place: Codable, Hashable {
+        var line1: String
+        var city: String
+        var region: String?
+        var postalCode: String?
+        var latitude: Double
+        var longitude: Double
+    }
+
+    var workOrder: WorkOrder
+    var request: ServiceRequest
+    var place: Place
+    var unit: String?
+}
+
+struct VendorBill: Codable, Hashable, Identifiable {
+    var id: String
+    var amount: Money
+    var invoicedOn: String
+    var dueDate: String
+    var status: String              // PENDING_APPROVAL, APPROVED, REJECTED, PAYING, PAID
+    var rejectionReason: String?
+    var paymentMethod: String?
+    var paidOn: String?
+}
+
+struct Payout: Codable, Hashable, Identifiable {
+    var id: String
+    var reason: String?
+    var amount: Money
+    var status: String              // AWAITING_ACCOUNT, PROCESSING, PAID, CANCELLED
+    var createdAt: String
+    var paidAt: String?
+}

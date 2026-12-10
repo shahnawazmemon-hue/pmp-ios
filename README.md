@@ -33,7 +33,10 @@ The app talks to the LAN cluster over HTTPS with certificates from the LAN's pri
 - **iPhone**: AirDrop `$(mkcert -CAROOT)/rootCA.pem` to the phone, install the profile (Settings,
   Profile Downloaded), then turn on full trust in Settings, General, About, Certificate Trust Settings.
 
-Sign in as `tenant1` / `tenant1` (a test user in the Keycloak realm).
+Sign in as `tenant1` / `tenant1` (a tenant) or `vendor1` / `vendor1` (a vendor, who also sees Jobs),
+test users in the Keycloak realm. The app asks for an offline token so it stays signed in; the realm
+must allow it (pmp-backend: recreate Keycloak after pulling), or set `PMP_OIDC_SCOPE` without
+`offline_access` in `Config/Local.xcconfig`.
 
 ## Configuration
 
@@ -46,16 +49,16 @@ Overrides for your machine only go in `Config/Local.xcconfig` (ignored by Git). 
 
 | Tab | What |
 |---|---|
-| Home | the lease (opens straight into it when there is one): what you owe, Pay, open charges, payments |
+| Home | the lease (opens straight into it when there is one): the address, what you owe, Pay, autopay with a limit, open charges, payments |
 | Repairs | what you reported and how far it got; report a new problem with kind, urgency and details |
-| Account | name and email, the property manager (switch if there are several), sign out |
+| Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; invoices and money waiting to be collected |
+| Account | name and email, the property manager (switch if there are several), the bank account money owed to you goes to, sign out |
 
 Paying sends one idempotency key per attempt: if the answer is lost and you tap Pay again, you are
 not charged twice. A declined payment starts a new attempt.
 
 ## Not done yet
 
-- The property's address on the lease (the API does not give tenants the property yet).
-- A real payment provider's sheet for adding cards and bank accounts (only the test account now), autopay.
+- A real payment provider's sheet for adding cards and bank accounts (only the test account now).
 - Photos with repair reports, notifications, giving notice, documents.
 - CI on GitHub's macOS runners.

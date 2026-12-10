@@ -52,6 +52,76 @@ struct PMPService {
             title: title, description: description.isEmpty ? nil : description))
     }
 
+    // ---- round 2 ----
+
+    func home(_ leaseId: String) async throws -> Home { try await api.get("/v1/leases/\(leaseId)/home") }
+
+    /// Nil when autopay is off (the API answers 404).
+    func autopay(_ leaseId: String) async throws -> Autopay? {
+        do {
+            return try await api.get("/v1/leases/\(leaseId)/autopay") as Autopay
+        } catch let error as APIError where error.status == 404 {
+            return nil
+        }
+    }
+
+    func setAutopay(_ leaseId: String, methodId: String, maxAmount: Decimal, currency: String) async throws -> Autopay {
+        struct Body: Encodable { let methodId: String; let maxAmount: String; let currency: String }
+        return try await api.put("/v1/leases/\(leaseId)/autopay",
+                                 body: Body(methodId: methodId, maxAmount: Self.plain(maxAmount), currency: currency))
+    }
+
+    func stopAutopay(_ leaseId: String) async throws { try await api.delete("/v1/leases/\(leaseId)/autopay") }
+
+    func myVendors() async throws -> [Vendor] { try await api.get("/v1/me/vendors") }
+
+    func myWorkOrders() async throws -> [WorkOrder] { try await api.get("/v1/vendor/work-orders") }
+
+    func job(_ workOrderId: String) async throws -> Job { try await api.get("/v1/work-orders/\(workOrderId)/job") }
+
+    func accept(_ workOrderId: String) async throws -> WorkOrder {
+        try await api.post("/v1/work-orders/\(workOrderId)/accept", body: APIClient.Empty())
+    }
+
+    func decline(_ workOrderId: String, reason: String) async throws -> WorkOrder {
+        struct Body: Encodable { let reason: String }
+        return try await api.post("/v1/work-orders/\(workOrderId)/decline", body: Body(reason: reason))
+    }
+
+    func checkIn(_ workOrderId: String, latitude: Double, longitude: Double) async throws -> WorkOrder {
+        struct Body: Encodable { let latitude: Double; let longitude: Double }
+        return try await api.post("/v1/work-orders/\(workOrderId)/check-in", body: Body(latitude: latitude, longitude: longitude))
+    }
+
+    func complete(_ workOrderId: String, notes: String, invoice: Decimal?, currency: String) async throws -> WorkOrder {
+        struct Body: Encodable { let notes: String?; let invoiceAmount: String?; let currency: String? }
+        return try await api.post("/v1/work-orders/\(workOrderId)/complete", body: Body(
+            notes: notes.isEmpty ? nil : notes, invoiceAmount: invoice.map(Self.plain), currency: invoice == nil ? nil : currency))
+    }
+
+    func myBills() async throws -> [VendorBill] { try await api.get("/v1/vendor/bills") }
+
+    func myPayouts() async throws -> [Payout] { try await api.get("/v1/me/payouts") }
+
+    func collect(_ payoutId: String, methodId: String) async throws -> Payout {
+        struct Body: Encodable { let methodId: String }
+        return try await api.post("/v1/me/payouts/\(payoutId)/collect", body: Body(methodId: methodId))
+    }
+
+    /// Nil when none is set (the API answers 404).
+    func payoutAccount() async throws -> PaymentMethod? {
+        do {
+            return try await api.get("/v1/me/payout-account") as PaymentMethod
+        } catch let error as APIError where error.status == 404 {
+            return nil
+        }
+    }
+
+    func setPayoutAccount(_ methodId: String) async throws -> PaymentMethod {
+        struct Body: Encodable { let methodId: String }
+        return try await api.put("/v1/me/payout-account", body: Body(methodId: methodId))
+    }
+
     /// "1850.5" -> "1850.50": the API takes amounts as plain decimal strings.
     static func plain(_ amount: Decimal) -> String {
         var value = amount

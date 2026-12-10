@@ -83,6 +83,35 @@ struct APITests {
         #expect(lease.parties.first?.role == "PRIMARY")
     }
 
+    @Test func noAutopayIsNilNotAnError() async throws {
+        StubProtocol.handler = { _ in (404, Data()) }
+        let autopay = try await PMPService(api: client()).autopay("l1")
+        #expect(autopay == nil)
+    }
+
+    @Test func aJobDecodesWithItsPlace() throws {
+        let json = #"""
+        {"workOrder":{"id":"w1","requestId":"r1","vendorId":"v1","status":"OFFERED","quote":null,"invoice":null,
+                      "notes":null,"offeredAt":"2026-12-10T16:00:00Z","acceptedAt":null,"checkedInAt":null,"completedAt":null},
+         "request":{"id":"r1","propertyId":"p1","unitId":"u1","leaseId":"l1","category":"PLUMBING","urgency":"ROUTINE",
+                    "title":"Slow drain","description":null,"status":"ASSIGNED","reportedBy":"t","createdAt":"2026-12-10T15:00:00Z",
+                    "dispatchDueAt":"2026-12-13T15:00:00Z","escalated":false},
+         "place":{"line1":"1001 W Loyola Ave","city":"Chicago","region":"IL","postalCode":"60626","latitude":41.9999,"longitude":-87.6578},
+         "unit":"3B"}
+        """#
+        let job = try JSONDecoder().decode(Job.self, from: Data(json.utf8))
+        #expect(job.place.line1 == "1001 W Loyola Ave")
+        #expect(job.unit == "3B")
+        #expect(job.workOrder.status == "OFFERED")
+    }
+
+    @Test func aHomeReadsLikeAnAddress() {
+        let home = Home(propertyId: "p", line1: "1001 W Loyola Ave", city: "Chicago", region: "IL", postalCode: "60626",
+                        countryCode: "US", unit: "3B")
+        #expect(home.street == "1001 W Loyola Ave, unit 3B")
+        #expect(home.town == "Chicago IL 60626")
+    }
+
     @Test func amountsGoOutAsPlainDecimals() {
         #expect(PMPService.plain(Decimal(string: "1850.5")!) == "1850.50")
         #expect(PMPService.plain(Decimal(string: "12")!) == "12.00")

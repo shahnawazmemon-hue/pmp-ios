@@ -32,9 +32,16 @@ struct RootView: View {
     }
 }
 
+/// Tenants see their home and repairs; someone who signs in for a vendor also sees their jobs
+/// (first, when they have no home here).
 struct MainTabs: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         TabView {
+            if !model.vendors.isEmpty {
+                Tab("Jobs", systemImage: "hammer") { JobsView() }
+            }
             Tab("Home", systemImage: "house") { HomeView() }
             Tab("Repairs", systemImage: "wrench.and.screwdriver") { RequestsView() }
             Tab("Account", systemImage: "person.crop.circle") { AccountView() }

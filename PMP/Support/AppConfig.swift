@@ -7,6 +7,8 @@ struct AppConfig {
     let issuer: URL
     let clientID: String
     let redirectURI: URL
+    /// What the app asks Keycloak for; offline_access keeps it signed in past a Keycloak session.
+    var scope = "openid profile email offline_access"
     /// Debug builds against the API's fake payment provider: offer a test bank account.
     let testPayments: Bool
 
@@ -34,5 +36,6 @@ struct AppConfig {
         self.init(apiBaseURL: url("PMPAPIBaseURL"), issuer: url("PMPIssuer"), clientID: value("PMPClientID"),
                   redirectURI: url("PMPRedirectURI"),
                   testPayments: (bundle.object(forInfoDictionaryKey: "PMPTestPayments") as? String) == "YES")
+        if let scope = bundle.object(forInfoDictionaryKey: "PMPScope") as? String, !scope.isEmpty { self.scope = scope }
     }
 }

@@ -2,6 +2,9 @@ import SwiftUI
 
 struct AccountView: View {
     @Environment(AppModel.self) private var model
+    @State private var payoutAccount: PaymentMethod?
+    @State private var choosingPayoutAccount = false
+    @State private var error: String?
 
     var body: some View {
         NavigationStack {
@@ -30,6 +33,15 @@ struct AccountView: View {
                     Section("Property manager") { Text(organization.orgName) }
                 }
                 Section {
+                    LabeledContent("Send to", value: payoutAccount?.title ?? "Ask each time")
+                    Button(payoutAccount == nil ? "Choose a bank account" : "Change") { choosingPayoutAccount = true }
+                    if let error { Text(error).foregroundStyle(.red) }
+                } header: {
+                    Text("Money owed to you")
+                } footer: {
+                    Text("Deposit refunds and payments for your invoices go straight to this account.")
+                }
+                Section {
                     Button("Sign out", role: .destructive) { model.signOut() }
                 }
                 Section {
@@ -38,6 +50,17 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .task(id: model.organization?.orgId) { payoutAccount = try? await model.service.payoutAccount() }
+            .sheet(isPresented: $choosingPayoutAccount) {
+                ReceivingAccountPicker(title: "Payouts go to") { methodId in
+                    do {
+                        payoutAccount = try await model.service.setPayoutAccount(methodId)
+                        error = nil
+                    } catch {
+                        self.error = AppModel.describe(error)
+                    }
+                }
+            }
         }
     }
 }

@@ -11,6 +11,8 @@ final class AppModel {
     private(set) var phase: Phase = .starting
     private(set) var memberships: [Membership] = []
     private(set) var organization: Membership?
+    /// The vendors this person signs in for here: when any, the app shows their jobs.
+    private(set) var vendors: [Vendor] = []
     private(set) var profile = Profile()
     var signInError: String?
 
@@ -79,6 +81,7 @@ final class AppModel {
         store.clear()
         memberships = []
         organization = nil
+        vendors = []
         api.orgId = nil
         profile = Profile()
         phase = .signedOut
@@ -90,6 +93,12 @@ final class AppModel {
         organization = membership
         api.orgId = membership.orgId
         UserDefaults.standard.set(membership.orgId, forKey: Self.orgKey)
+        vendors = []
+        Task { await loadVendors() }
+    }
+
+    func loadVendors() async {
+        vendors = (try? await service.myVendors()) ?? []
     }
 
     private func enter() async {

@@ -1,0 +1,100 @@
+import Foundation
+
+/// An error answer from the API (RFC 9457 problem details), with the API's stable code when it sent one.
+struct APIError: LocalizedError, Equatable {
+    let status: Int
+    let code: String?
+    let message: String
+
+    var errorDescription: String? { message }
+
+    static func from(status: Int, data: Data) -> APIError {
+        struct Problem: Decodable { let detail: String?; let title: String?; let error: String?; let code: String? }
+        let problem = try? JSONDecoder().decode(Problem.self, from: data)
+        return APIError(status: status, code: problem?.code,
+                        message: problem?.detail ?? problem?.title ?? problem?.error ?? defaultMessage(status))
+    }
+
+    static func defaultMessage(_ status: Int) -> String {
+        switch status {
+        case 401: "Your session has ended. Sign in again."
+        case 403: "You do not have access to this."
+        case 404: "Not found."
+        case 409: "This changed in the meantime. Pull to refresh and try again."
+        case 500...: "The server had a problem. Try again in a moment."
+        default: "Request failed (\(status))."
+        }
+    }
+}
+
+/// The one way the app talks to the API: adds the access token (refreshed when needed) and the
+/// chosen organization, and turns error answers into APIError.
+final class APIClient {
+    private let baseURL: URL
+    private let urlSession: URLSession
+    /// A valid access token, refreshing it if needed; nil when signed out.
+    private let token: () async throws -> String?
+    /// Called when the API refuses the token even after a refresh.
+    private let unauthorized: () -> Void
+    var orgId: String?
+
+    init(baseURL: URL, urlSession: URLSession = .shared, token: @escaping () async throws -> String?,
+         unauthorized: @escaping () -> Void) {
+        self.baseURL = baseURL
+        self.urlSession = urlSession
+        self.token = token
+        self.unauthorized = unauthorized
+    }
+
+    func get<T: Decodable>(_ path: String, query: [String: String?] = [:], sendOrg: Bool = true) async throws -> T {
+        try await send("GET", path, query: query, body: Optional<Empty>.none, headers: [:], sendOrg: sendOrg)
+    }
+
+    func post<T: Decodable, B: Encodable>(_ path: String, body: B, headers: [String: String] = [:]) async throws -> T {
+        try await send("POST", path, query: [:], body: body, headers: headers, sendOrg: true)
+    }
+
+    func put<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
+        try await send("PUT", path, query: [:], body: body, headers: [:], sendOrg: true)
+    }
+
+    func delete(_ path: String) async throws {
+        let _: Empty? = try await send("DELETE", path, query: [:], body: Optional<Empty>.none, headers: [:], sendOrg: true)
+    }
+
+    struct Empty: Codable {}
+
+    func url(_ path: String, query: [String: String?]) -> URL {
+        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
+        let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
+            .sorted { $0.name < $1.name }
+        components.queryItems = items.isEmpty ? nil : items
+        return components.url!
+    }
+
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String?], body: B?,
+                                                  headers: [String: String], sendOrg: Bool) async throws -> T {
+        var request = URLRequest(url: url(path, query: query))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        if sendOrg, let orgId { request.setValue(orgId, forHTTPHeaderField: "X-Org-Id") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let token = try await token() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+
+        let (data, response) = try await urlSession.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            if status == 401 { unauthorized() }
+            throw APIError.from(status: status, data: data)
+        }
+        if data.isEmpty || status == 204 {
+            if let empty = Empty() as? T { return empty }
+            if let none = Optional<Empty>.none as? T { return none }
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+}

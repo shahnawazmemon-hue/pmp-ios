@@ -1,0 +1,6 @@
+// Production settings are set here when there is a production environment.
+PMP_API_BASE_URL = https:/$()/192.168.68.63
+PMP_OIDC_ISSUER = https:/$()/192.168.68.71:8443/realms/pmp
+PMP_OIDC_CLIENT_ID = pmp-ios
+PMP_OIDC_REDIRECT_URI = com.pmp.app:/oauth2redirect
+PMP_TEST_PAYMENTS = NO

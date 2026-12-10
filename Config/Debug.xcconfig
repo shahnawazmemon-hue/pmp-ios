@@ -1,0 +1,11 @@
+// Development against the LAN cluster (HTTPS with the LAN's private CA: trust it on the simulator or
+// phone first, see README). "/$()/" keeps xcconfig from reading "//" as the start of a comment.
+PMP_API_BASE_URL = https:/$()/192.168.68.63
+PMP_OIDC_ISSUER = https:/$()/192.168.68.71:8443/realms/pmp
+PMP_OIDC_CLIENT_ID = pmp-ios
+PMP_OIDC_REDIRECT_URI = com.pmp.app:/oauth2redirect
+// Shows "Add a test bank account" (the API's fake payment provider); never in Release
+PMP_TEST_PAYMENTS = YES
+
+// Overrides that stay on this Mac (another address, say): Config/Local.xcconfig, not in Git
+#include? "Local.xcconfig"

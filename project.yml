@@ -1,0 +1,73 @@
+# XcodeGen: `xcodegen generate` writes PMP.xcodeproj from this file (the project is not in Git).
+name: PMP
+options:
+  bundleIdPrefix: com.pmp
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Everything on the main actor unless it says otherwise: a UI app with little background work
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: "YES"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+targets:
+  PMP:
+    type: application
+    platform: iOS
+    sources:
+      - path: PMP
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pmp.app
+        PRODUCT_NAME: PMP
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"          # iPhone
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""                 # set yours in Xcode (Signing & Capabilities) for a real phone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: PMP
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+    info:
+      path: PMP/Resources/Info.plist
+      properties:
+        # From the .xcconfig of the build configuration: where the API and Keycloak are
+        PMPAPIBaseURL: $(PMP_API_BASE_URL)
+        PMPIssuer: $(PMP_OIDC_ISSUER)
+        PMPClientID: $(PMP_OIDC_CLIENT_ID)
+        PMPRedirectURI: $(PMP_OIDC_REDIRECT_URI)
+        PMPTestPayments: $(PMP_TEST_PAYMENTS)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.pmp.app.oauth
+            CFBundleURLSchemes: [com.pmp.app]
+  PMPTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PMPTests
+    dependencies:
+      - target: PMP
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.pmp.app.tests
+schemes:
+  PMP:
+    build:
+      targets:
+        PMP: all
+        PMPTests: [test]
+    test:
+      targets:
+        - PMPTests
+      gatherCoverageData: true

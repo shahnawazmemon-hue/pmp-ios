@@ -1,0 +1,123 @@
+import SwiftUI
+
+/// One lease: what is owed now and a way to pay it, the open charges, and past payments.
+struct LeaseView: View {
+    @Environment(AppModel.self) private var model
+    let lease: Lease
+
+    @State private var balance: LeaseBalance?
+    @State private var charges: [Charge] = []
+    @State private var payments: [Payment] = []
+    @State private var error: String?
+    @State private var paying = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("You owe").font(.subheadline).foregroundStyle(.secondary)
+                    Text(balance.map { Format.money($0.amountDue) } ?? "…")
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .contentTransition(.numericText())
+                    if let credit = balance?.unappliedCredit, credit.amount > 0 {
+                        Text("\(Format.money(credit)) credit will go to your next charge")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let due = nextDue {
+                        Text("Next: \(Format.money(due.amount)) due \(Format.day(due.dueDate))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        paying = true
+                    } label: {
+                        Text("Pay").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(lease.status != "ACTIVE" && (balance?.amountDue.amount ?? 0) <= 0)
+                    .padding(.top, 4)
+                }
+                .padding(.vertical, 8)
+            }
+
+            if let error {
+                Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+            }
+
+            Section("Your lease") {
+                LabeledContent("Rent", value: "\(Format.money(lease.monthlyRent)) on day \(lease.dueDay)")
+                LabeledContent("Term", value: "\(Format.day(lease.startDate)) – \(Format.day(lease.endDate))")
+                LabeledContent("Deposit", value: Format.money(lease.securityDeposit))
+                if let moveOut = lease.moveOutDate {
+                    LabeledContent("Moving out", value: Format.day(moveOut))
+                }
+                LabeledContent("Status") { StatusBadge(status: lease.status) }
+            }
+
+            let open = charges.filter { $0.status == "OPEN" || $0.status == "PARTIALLY_PAID" }
+            if !open.isEmpty {
+                Section("To pay") {
+                    ForEach(open) { charge in ChargeRow(charge: charge) }
+                }
+            }
+
+            if !payments.isEmpty {
+                Section("Payments") {
+                    ForEach(payments) { payment in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(Format.money(payment.amount))
+                                Text(Format.dateTime(payment.createdAt)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            StatusBadge(status: payment.status)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Your home")
+        .refreshable { await load() }
+        .task { await load() }
+        .sheet(isPresented: $paying, onDismiss: { Task { await load() } }) {
+            PayView(lease: lease, suggested: balance?.amountDue.amount ?? lease.monthlyRent.amount)
+        }
+    }
+
+    private var nextDue: Charge? {
+        charges.filter { $0.status == "OPEN" || $0.status == "PARTIALLY_PAID" }.min { $0.dueDate < $1.dueDate }
+    }
+
+    private func load() async {
+        do {
+            async let b = model.service.balance(lease.id)
+            async let c = model.service.charges(lease.id)
+            async let p = model.service.payments(lease.id)
+            let (balance, charges, payments) = try await (b, c, p)
+            withAnimation {
+                self.balance = balance
+                self.charges = charges
+                self.payments = payments.sorted { $0.createdAt > $1.createdAt }
+            }
+            error = nil
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+}
+
+private struct ChargeRow: View {
+    let charge: Charge
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(Format.label(charge.kind))
+                Text("Due \(Format.day(charge.dueDate))").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(Format.money(charge.outstanding, currency: charge.amount.currency))
+                .foregroundStyle(Format.calendarDate(charge.dueDate).map { $0 < .now } == true ? .red : .primary)
+        }
+    }
+}

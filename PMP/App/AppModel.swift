@@ -1,0 +1,164 @@
+import AuthenticationServices
+import Foundation
+import Observation
+
+/// The signed-in session: tokens (kept in the Keychain, refreshed when they run out), the person's
+/// organizations and the one the app works in, and the API client that uses both.
+@Observable
+final class AppModel {
+    enum Phase: Equatable { case starting, signedOut, signedIn }
+
+    private(set) var phase: Phase = .starting
+    private(set) var memberships: [Membership] = []
+    private(set) var organization: Membership?
+    private(set) var profile = Profile()
+    var signInError: String?
+
+    let config: AppConfig
+    @ObservationIgnored private let oidc: OIDCClient
+    @ObservationIgnored private let store: TokenStore
+    @ObservationIgnored private var tokens: Tokens?
+    @ObservationIgnored private var refreshing: Task<Tokens, Error>?
+    @ObservationIgnored private(set) var api: APIClient!
+
+    var service: PMPService { PMPService(api: api) }
+
+    struct Profile: Equatable {
+        var name: String?
+        var email: String?
+        var subject: String?
+    }
+
+    init(config: AppConfig = .current, store: TokenStore = TokenStore()) {
+        self.config = config
+        self.oidc = OIDCClient(config: config)
+        self.store = store
+        self.api = APIClient(
+            baseURL: config.apiBaseURL,
+            token: { [weak self] in try await self?.accessToken() },
+            unauthorized: { [weak self] in self?.signOut() })
+    }
+
+    // ---- starting and signing in ----
+
+    func start() async {
+        guard phase == .starting else { return }
+        guard let saved = store.load() else {
+            phase = .signedOut
+            return
+        }
+        tokens = saved
+        profile = Self.profile(from: saved.idToken ?? saved.accessToken)
+        await enter()
+    }
+
+    /// `authenticate` shows Keycloak in the system's sign-in sheet and returns where it sent the person back to.
+    func signIn(authenticate: (URL) async throws -> URL) async {
+        signInError = nil
+        do {
+            let endpoints = try await oidc.endpoints()
+            let request = oidc.authorizationRequest(endpoints)
+            let callback = try await authenticate(request.url)
+            let fresh = try await oidc.redeem(callback: callback, expectedState: request.state, pkce: request.pkce,
+                                              endpoints: endpoints)
+            tokens = fresh
+            store.save(fresh)
+            profile = Self.profile(from: fresh.idToken ?? fresh.accessToken)
+            await enter()
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            // The person closed the sheet: nothing to report
+        } catch {
+            signInError = Self.describe(error)
+        }
+    }
+
+    func signOut() {
+        refreshing?.cancel()
+        refreshing = nil
+        tokens = nil
+        store.clear()
+        memberships = []
+        organization = nil
+        api.orgId = nil
+        profile = Profile()
+        phase = .signedOut
+    }
+
+    // ---- organizations ----
+
+    func choose(_ membership: Membership) {
+        organization = membership
+        api.orgId = membership.orgId
+        UserDefaults.standard.set(membership.orgId, forKey: Self.orgKey)
+    }
+
+    private func enter() async {
+        do {
+            memberships = try await service.organizations()
+            let remembered = UserDefaults.standard.string(forKey: Self.orgKey)
+            if let chosen = memberships.first(where: { $0.orgId == remembered }) ?? memberships.first {
+                choose(chosen)
+            }
+            phase = .signedIn
+        } catch let error as APIError where error.status == 401 {
+            signOut()
+        } catch {
+            // Offline or the API is down: stay signed in; screens show the error and retry
+            phase = .signedIn
+            signInError = Self.describe(error)
+        }
+    }
+
+    // ---- tokens ----
+
+    /// A token the API will accept: the current one, or a refreshed one (one refresh at a time).
+    private func accessToken() async throws -> String? {
+        guard let current = tokens else { return nil }
+        if current.isFresh { return current.accessToken }
+        if let refreshing { return try await refreshing.value.accessToken }
+        let task = Task { try await oidc.refresh(current) }
+        refreshing = task
+        defer { refreshing = nil }
+        do {
+            let fresh = try await task.value
+            tokens = fresh
+            store.save(fresh)
+            return fresh.accessToken
+        } catch {
+            if case OIDCClient.Failure.tokenEndpoint(let status, _) = error, (400..<500).contains(status) {
+                signOut()   // the session ended at Keycloak: sign in again
+            }
+            throw error
+        }
+    }
+
+    // ---- helpers ----
+
+    private static let orgKey = "pmp.organization"
+
+    /// The name and email in a JWT's payload. Only shown to the person, never trusted for anything.
+    static func profile(from jwt: String) -> Profile {
+        let parts = jwt.split(separator: ".")
+        guard parts.count >= 2 else { return Profile() }
+        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return Profile() }
+        return Profile(name: claims["name"] as? String ?? claims["preferred_username"] as? String,
+                       email: claims["email"] as? String, subject: claims["sub"] as? String)
+    }
+
+    static func describe(_ error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .secureConnectionFailed:
+                return "This phone does not trust the server's certificate. Install the LAN's CA (see README)."
+            case .notConnectedToInternet, .cannotConnectToHost, .timedOut, .cannotFindHost:
+                return "Cannot reach the server. Check the Wi-Fi and that you are on the same network."
+            default:
+                break
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+}

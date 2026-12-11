@@ -273,3 +273,12 @@ struct InboxMessage: Codable, Hashable, Identifiable {
 
     var isUnread: Bool { readAt == nil }
 }
+
+/// What the app needs to show the payment provider's screens.
+struct MethodSetup: Codable, Hashable {
+    var provider: String            // "stripe", or "fake" (no screens: test tokens)
+    var clientSecret: String?       // Stripe's sheet
+    var publishableKey: String?
+    var url: String?                // payout onboarding page
+    var account: String?            // what to add once back from it
+}

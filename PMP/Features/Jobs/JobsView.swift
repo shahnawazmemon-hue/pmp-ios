@@ -136,16 +136,9 @@ private struct CollectRow: View {
     }
 }
 
-/// Picks one of the person's bank accounts that can receive money (or adds a test one in debug builds).
+/// Picks one of the person's accounts that can receive money, or sets one up.
 struct ReceivingAccountPicker: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-
-    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
-    private func signInSheet(_ url: URL) async throws -> URL {
-        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
-                                                        preferredBrowserSession: .ephemeral)
-    }
     @Environment(\.dismiss) private var dismiss
     let title: String
     let chosen: (String) async -> Void
@@ -165,9 +158,7 @@ struct ReceivingAccountPicker: View {
                         }
                     }
                 }
-                if model.config.testPayments {
-                    Button("Add a test bank account") { Task { await addTestBank() } }
-                }
+                SetUpPayoutsButton { _ in await load() }
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle(title)
@@ -180,17 +171,6 @@ struct ReceivingAccountPicker: View {
     private func load() async {
         do {
             accounts = try await model.service.paymentMethods().filter(\.canReceive)
-        } catch {
-            self.error = AppModel.describe(error)
-        }
-    }
-
-    private func addTestBank() async {
-        do {
-            let _: PaymentMethod = try await model.withRecentSignIn(authenticate: signInSheet) {
-                try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
-            }
-            await load()
         } catch {
             self.error = AppModel.describe(error)
         }

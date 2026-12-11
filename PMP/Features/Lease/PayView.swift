@@ -57,8 +57,9 @@ struct PayView: View {
                             }
                             .pickerStyle(.inline)
                             .labelsHidden()
-                            if model.config.testPayments {
-                                Button("Add a test bank account") { Task { await addTestBank() } }
+                            AddPaymentMethodButtons { added in
+                                await loadMethods()
+                                methodId = added.id
                             }
                         }
                     }
@@ -94,18 +95,6 @@ struct PayView: View {
             if methodId == nil { methodId = list.first?.id }
         } catch {
             methods = .failed(AppModel.describe(error))
-        }
-    }
-
-    private func addTestBank() async {
-        do {
-            let added: PaymentMethod = try await model.withRecentSignIn(authenticate: signInSheet) {
-                try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
-            }
-            await loadMethods()
-            methodId = added.id
-        } catch {
-            self.error = AppModel.describe(error)
         }
     }
 

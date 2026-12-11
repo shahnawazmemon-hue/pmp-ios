@@ -65,6 +65,16 @@ app stays signed in for weeks, so when the API asks (401 `insufficient_user_auth
 Keycloak's sign-in sheet for the password again (and the second step, if set up), then finishes the
 action. Cancelling does nothing.
 
+## Paying and payouts
+
+Cards and bank accounts are added in Stripe's own sheet when the API runs with Stripe (see the API's
+README, "Stripe test mode on the LAN"): card numbers and bank logins go to Stripe, never to the API.
+Test card `4242 4242 4242 4242` (any future date, any CVC); bank: "Test Institution". Payouts (vendors,
+owners) go through Stripe's onboarding pages, opened in the app; when you come back, the app adds the
+account once Stripe has it ready. With the API's fake provider (no Stripe keys), the same buttons add
+test methods. The Stripe SDK comes from Swift Package Manager (`xcodegen generate` adds it; the first
+build downloads it).
+
 ## Push notifications
 
 Once signed in, the app asks once whether it may send notifications. If you allow it, the phone gets

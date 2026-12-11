@@ -1,3 +1,4 @@
+import StripePaymentSheet
 import SwiftUI
 
 @main
@@ -13,6 +14,8 @@ struct PMPApp: App {
                     push.model = model
                     await model.start()
                 }
+                // Bank sign-ins in Stripe's sheet come back to the app through this address
+                .onOpenURL { url in _ = StripeAPI.handleURLCallback(with: url) }
         }
     }
 }

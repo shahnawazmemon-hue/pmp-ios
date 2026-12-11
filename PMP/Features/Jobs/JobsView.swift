@@ -7,9 +7,10 @@ struct JobsView: View {
     @State private var orders: Loadable<[WorkOrder]> = .loading
     @State private var bills: [VendorBill] = []
     @State private var payouts: [Payout] = []
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             LoadableView(state: orders, retry: load) { orders in
                 List {
                     let open = orders.filter { ["OFFERED", "ACCEPTED", "IN_PROGRESS"].contains($0.status) }
@@ -53,6 +54,13 @@ struct JobsView: View {
             .navigationDestination(for: String.self) { JobView(workOrderId: $0) }
         }
         .task(id: model.organization?.orgId) { await load() }
+        // A notification about a job: open it (the list refreshes behind it)
+        .onChange(of: model.route, initial: true) { _, route in
+            guard case .job(let id)? = route else { return }
+            model.route = nil
+            path = [id]
+            Task { await load() }
+        }
     }
 
     private func load() async {

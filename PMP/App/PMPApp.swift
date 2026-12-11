@@ -40,6 +40,7 @@ struct RootView: View {
 /// (first, when they have no home here).
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection: AppTab = .home
 
     var body: some View {
@@ -49,15 +50,22 @@ struct MainTabs: View {
             }
             Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
             Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
+            Tab("Inbox", systemImage: "bell", value: AppTab.inbox) { InboxView() }
+                .badge(model.unread)
             Tab("Account", systemImage: "person.crop.circle", value: AppTab.account) { AccountView() }
         }
-        .onAppear { if !model.vendors.isEmpty && model.openedTab == nil { selection = .jobs } }
-        .onChange(of: model.vendors.isEmpty) { _, none in if !none && selection == .home { selection = .jobs } }
-        // A tapped notification: its tab (the screen there loads fresh data when it appears)
-        .onChange(of: model.openedTab, initial: true) { _, tab in
-            guard let tab else { return }
-            if tab != .jobs || !model.vendors.isEmpty { selection = tab }
-            model.openedTab = nil
+        .onAppear { if !model.vendors.isEmpty && model.route == nil { selection = .jobs } }
+        .onChange(of: model.vendors.isEmpty) { _, none in
+            if model.route != nil { follow() } else if !none && selection == .home { selection = .jobs }
         }
+        // A tapped notification or inbox message: its tab; the screen there opens the thing itself
+        .onChange(of: model.route, initial: true) { _, _ in follow() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { model.refreshUnread() } }
+    }
+
+    /// Jobs exist only for someone who works for a vendor, and only once that has loaded.
+    private func follow() {
+        guard let tab = model.route?.tab else { return }
+        if tab != .jobs || !model.vendors.isEmpty { selection = tab }
     }
 }

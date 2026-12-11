@@ -73,6 +73,33 @@ struct PMPService {
 
     func stopAutopay(_ leaseId: String) async throws { try await api.delete("/v1/leases/\(leaseId)/autopay") }
 
+    // ---- inbox ----
+
+    func inbox(limit: Int = 100) async throws -> [InboxMessage] {
+        try await api.get("/v1/me/notifications", query: ["limit": String(limit)])
+    }
+
+    func unreadCount() async throws -> Int {
+        struct Unread: Decodable { let unread: Int }
+        let answer: Unread = try await api.get("/v1/me/notifications/unread")
+        return answer.unread
+    }
+
+    func markRead(_ messageId: String) async throws {
+        let _: APIClient.Empty = try await api.post("/v1/me/notifications/\(messageId)/read", body: APIClient.Empty())
+    }
+
+    /// Everything read, or only what was said about one link. Returns what is still unread.
+    func markAllRead(link: String? = nil) async throws -> Int {
+        struct Body: Encodable { let link: String? }
+        struct Unread: Decodable { let unread: Int }
+        let answer: Unread = try await api.post("/v1/me/notifications/read", body: Body(link: link))
+        return answer.unread
+    }
+
+    /// One repair, for opening it from a notification.
+    func request(_ id: String) async throws -> ServiceRequest { try await api.get("/v1/service-requests/\(id)") }
+
     // ---- push ----
 
     /// This phone receives the person's push messages (Apple's device token, in hex).

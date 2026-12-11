@@ -6,9 +6,10 @@ struct RequestsView: View {
     @Environment(AppModel.self) private var model
     @State private var requests: Loadable<[ServiceRequest]> = .loading
     @State private var reporting = false
+    @State private var path: [ServiceRequest] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             LoadableView(state: requests, retry: load) { list in
                 if list.isEmpty {
                     ContentUnavailableView {
@@ -35,9 +36,9 @@ struct RequestsView: View {
                         }
                     }
                     .refreshable { await load() }
-                    .navigationDestination(for: ServiceRequest.self) { RequestDetailView(request: $0) }
                 }
             }
+            .navigationDestination(for: ServiceRequest.self) { RequestDetailView(request: $0) }
             .navigationTitle("Repairs")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -49,6 +50,19 @@ struct RequestsView: View {
             }
         }
         .task(id: model.organization?.orgId) { await load() }
+        // A notification about a repair: open it, as it is now
+        .onChange(of: model.route, initial: true) { _, route in
+            guard case .request(let id)? = route else { return }
+            model.route = nil
+            Task {
+                await load()
+                if let request = requests.value?.first(where: { $0.id == id }) {
+                    path = [request]
+                } else if let request = try? await model.service.request(id) {
+                    path = [request]
+                }
+            }
+        }
     }
 
     static func progress(_ request: ServiceRequest) -> String {

@@ -3,7 +3,22 @@ import UserNotifications
 
 /// The app's tabs, so a tapped notification can open the right one.
 enum AppTab: Hashable {
-    case jobs, home, repairs, account
+    case jobs, home, repairs, inbox, account
+}
+
+/// The one thing a notification is about, as the tab that shows it and what to open there.
+enum Route: Hashable {
+    case job(String)
+    case request(String)
+    case lease(String)
+
+    var tab: AppTab {
+        switch self {
+        case .job: .jobs
+        case .request: .repairs
+        case .lease: .home
+        }
+    }
 }
 
 /// What push needs from the system: the phone's device token from Apple, banners while the app is
@@ -12,13 +27,13 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     /// Set by the app once its model exists; a notification tapped to launch the app waits for it.
     weak var model: AppModel? {
         didSet {
-            if let model, let link = pendingLink {
-                pendingLink = nil
-                model.open(link: link)
+            if let model, let pending {
+                self.pending = nil
+                model.open(link: pending.link, orgId: pending.orgId)
             }
         }
     }
-    private var pendingLink: String?
+    private var pending: (link: String?, orgId: String?)?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -35,17 +50,20 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
         print("Push registration failed: \(error.localizedDescription)")
     }
 
-    /// While the app is open: show it as a banner anyway.
+    /// While the app is open: show it as a banner anyway, and update the inbox's number.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        await MainActor.run { self.model?.refreshUnread() }
+        return [.banner, .list, .sound]
     }
 
     /// Tapped: open what it is about.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let link = response.notification.request.content.userInfo["link"] as? String
+        let info = response.notification.request.content.userInfo
+        let link = info["link"] as? String
+        let orgId = info["orgId"] as? String
         await MainActor.run {
-            if let model = self.model { model.open(link: link) } else { self.pendingLink = link }
+            if let model = self.model { model.open(link: link, orgId: orgId) } else { self.pending = (link, orgId) }
         }
     }
 }
@@ -65,12 +83,20 @@ enum Push {
         #endif
     }
 
-    /// Which tab shows what a notification's link is about.
-    static func tab(for link: String?) -> AppTab? {
+    /// What a notification's link is about: "/work-orders/{id}", "/service-requests/{id}",
+    /// "/leases/{id}" and "/leases/{id}/balance" or "/charges" (the lease shows both).
+    static func route(for link: String?) -> Route? {
         guard let link, let path = URLComponents(string: link)?.path else { return nil }
-        if path.hasPrefix("/work-orders") || path.hasPrefix("/jobs") { return .jobs }
-        if path.hasPrefix("/service-requests") || path.hasPrefix("/requests") { return .repairs }
-        if path.hasPrefix("/leases") { return .home }
-        return nil
+        let parts = path.split(separator: "/").map(String.init)
+        guard parts.count >= 2, !parts[1].isEmpty else { return nil }
+        switch parts[0] {
+        case "work-orders": return .job(parts[1])
+        case "service-requests": return .request(parts[1])
+        case "leases": return .lease(parts[1])
+        default: return nil
+        }
     }
+
+    /// Which tab shows what a notification's link is about.
+    static func tab(for link: String?) -> AppTab? { route(for: link)?.tab }
 }

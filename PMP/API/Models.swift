@@ -260,3 +260,16 @@ struct Payout: Codable, Hashable, Identifiable {
     var createdAt: String
     var paidAt: String?
 }
+
+/// One message in the person's inbox here.
+struct InboxMessage: Codable, Hashable, Identifiable {
+    var id: String
+    var messageClass: String        // EMERGENCY, LEGAL, TRANSACTIONAL, REMINDER, CONVERSATION
+    var title: String
+    var body: String?
+    var link: String?
+    var sendAt: String
+    var readAt: String?
+
+    var isUnread: Bool { readAt == nil }
+}

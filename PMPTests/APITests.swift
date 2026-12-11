@@ -263,6 +263,27 @@ struct APITests {
         #expect(properties[kCGImagePropertyPixelHeight] as? Int == 1536)
     }
 
+    // ---- payment methods ----
+
+    @Test func theSetupIntentIsTheClientSecretsFirstPart() {
+        #expect(StripeSetup.setupIntentId(fromClientSecret: "seti_1Abc_secret_XyZ") == "seti_1Abc")
+    }
+
+    @Test func settingUpAMethodAsksTheAPIAndDecodesStripesAnswer() async throws {
+        StubProtocol.handler = { _ in
+            (200, Data(#"{"provider":"stripe","clientSecret":"seti_1_secret_x","publishableKey":"pk_test_1","url":null,"account":null}"#.utf8))
+        }
+        let setup = try await PMPService(api: client()).setupPaymentMethod(type: "ACH", receive: false)
+        #expect(setup.provider == "stripe")
+        #expect(setup.clientSecret == "seti_1_secret_x")
+        let request = try #require(StubProtocol.lastRequest)
+        #expect(request.url?.absoluteString == "https://api.test/v1/me/payment-methods/setup")
+        let body = try #require(request.httpBodyStream.map(Self.read))
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(sent["type"] as? String == "ACH")
+        #expect(sent["receive"] as? Bool == false)
+    }
+
     // ---- push notifications ----
 
     @Test func deviceTokensAreLowercaseHex() {

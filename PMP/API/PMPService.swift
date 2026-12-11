@@ -24,7 +24,14 @@ struct PMPService {
 
     func paymentMethods() async throws -> [PaymentMethod] { try await api.get("/v1/me/payment-methods") }
 
-    /// The API's fake payment provider takes "fake_tok_bank"; a real provider's SDK makes the token.
+    /// Before the provider's sheet (or, with `receive`, its payout onboarding page).
+    func setupPaymentMethod(type: String, receive: Bool) async throws -> MethodSetup {
+        struct Body: Encodable { let type: String; let receive: Bool }
+        return try await api.post("/v1/me/payment-methods/setup", body: Body(type: type, receive: receive))
+    }
+
+    /// Stripe: the SetupIntent's id, or the payout account once onboarded. The API's fake provider
+    /// takes test tokens ("fake_tok_visa", "fake_tok_bank").
     func addPaymentMethod(type: String, providerToken: String) async throws -> PaymentMethod {
         struct Body: Encodable { let type: String; let providerToken: String }
         return try await api.post("/v1/me/payment-methods", body: Body(type: type, providerToken: providerToken))

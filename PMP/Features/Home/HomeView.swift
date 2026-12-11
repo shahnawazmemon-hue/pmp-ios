@@ -4,9 +4,10 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var leases: Loadable<[Lease]> = .loading
+    @State private var path: [Lease] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             LoadableView(state: leases, retry: load) { leases in
                 let current = leases.filter { $0.status == "ACTIVE" }
                 if current.count == 1, let only = current.first {
@@ -29,13 +30,30 @@ struct HomeView: View {
                             }
                         }
                     }
-                    .navigationDestination(for: Lease.self) { LeaseView(lease: $0) }
                     .refreshable { await load() }
                 }
             }
+            .navigationDestination(for: Lease.self) { LeaseView(lease: $0) }
             .navigationTitle("Home")
         }
         .task(id: model.organization?.orgId) { await load() }
+        // A notification about a lease (a charge, the balance): show it, with fresh numbers
+        .onChange(of: model.route, initial: true) { _, route in
+            guard case .lease(let id)? = route else { return }
+            model.route = nil
+            Task {
+                path = []
+                leases = .loading      // LeaseView reloads its balance and charges when it appears again
+                await load()
+                let current = leases.value?.filter { $0.status == "ACTIVE" } ?? []
+                if current.count == 1, current.first?.id == id { return }   // already the home screen
+                if let lease = leases.value?.first(where: { $0.id == id }) {
+                    path = [lease]
+                } else if let lease = try? await model.service.lease(id) {
+                    path = [lease]
+                }
+            }
+        }
     }
 
     private func load() async {

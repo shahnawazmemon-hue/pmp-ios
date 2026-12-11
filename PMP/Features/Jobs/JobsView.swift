@@ -7,9 +7,10 @@ struct JobsView: View {
     @State private var orders: Loadable<[WorkOrder]> = .loading
     @State private var bills: [VendorBill] = []
     @State private var payouts: [Payout] = []
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             LoadableView(state: orders, retry: load) { orders in
                 List {
                     let open = orders.filter { ["OFFERED", "ACCEPTED", "IN_PROGRESS"].contains($0.status) }
@@ -53,6 +54,13 @@ struct JobsView: View {
             .navigationDestination(for: String.self) { JobView(workOrderId: $0) }
         }
         .task(id: model.organization?.orgId) { await load() }
+        // A notification about a job: open it (the list refreshes behind it)
+        .onChange(of: model.route, initial: true) { _, route in
+            guard case .job(let id)? = route else { return }
+            model.route = nil
+            path = [id]
+            Task { await load() }
+        }
     }
 
     private func load() async {
@@ -92,6 +100,12 @@ private struct JobRow: View {
 private struct CollectRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     let payout: Payout
     let collected: () async -> Void
     @State private var choosing = false
@@ -110,7 +124,7 @@ private struct CollectRow: View {
         .sheet(isPresented: $choosing) {
             ReceivingAccountPicker(title: "Collect \(Format.money(payout.amount))") { methodId in
                 do {
-                    _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                    let _: Payout = try await model.withRecentSignIn(authenticate: signInSheet) {
                         try await model.service.collect(payout.id, methodId: methodId)
                     }
                     await collected()
@@ -122,10 +136,9 @@ private struct CollectRow: View {
     }
 }
 
-/// Picks one of the person's bank accounts that can receive money (or adds a test one in debug builds).
+/// Picks one of the person's accounts that can receive money, or sets one up.
 struct ReceivingAccountPicker: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(\.dismiss) private var dismiss
     let title: String
     let chosen: (String) async -> Void
@@ -145,9 +158,7 @@ struct ReceivingAccountPicker: View {
                         }
                     }
                 }
-                if model.config.testPayments {
-                    Button("Add a test bank account") { Task { await addTestBank() } }
-                }
+                SetUpPayoutsButton { _ in await load() }
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle(title)
@@ -160,17 +171,6 @@ struct ReceivingAccountPicker: View {
     private func load() async {
         do {
             accounts = try await model.service.paymentMethods().filter(\.canReceive)
-        } catch {
-            self.error = AppModel.describe(error)
-        }
-    }
-
-    private func addTestBank() async {
-        do {
-            _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
-                try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
-            }
-            await load()
         } catch {
             self.error = AppModel.describe(error)
         }

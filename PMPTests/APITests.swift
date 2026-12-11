@@ -263,6 +263,93 @@ struct APITests {
         #expect(properties[kCGImagePropertyPixelHeight] as? Int == 1536)
     }
 
+    // ---- payment methods ----
+
+    @Test func theSetupIntentIsTheClientSecretsFirstPart() {
+        #expect(StripeSetup.setupIntentId(fromClientSecret: "seti_1Abc_secret_XyZ") == "seti_1Abc")
+    }
+
+    @Test func settingUpAMethodAsksTheAPIAndDecodesStripesAnswer() async throws {
+        StubProtocol.handler = { _ in
+            (200, Data(#"{"provider":"stripe","clientSecret":"seti_1_secret_x","publishableKey":"pk_test_1","url":null,"account":null}"#.utf8))
+        }
+        let setup = try await PMPService(api: client()).setupPaymentMethod(type: "ACH", receive: false)
+        #expect(setup.provider == "stripe")
+        #expect(setup.clientSecret == "seti_1_secret_x")
+        let request = try #require(StubProtocol.lastRequest)
+        #expect(request.url?.absoluteString == "https://api.test/v1/me/payment-methods/setup")
+        let body = try #require(request.httpBodyStream.map(Self.read))
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(sent["type"] as? String == "ACH")
+        #expect(sent["receive"] as? Bool == false)
+    }
+
+    // ---- push notifications ----
+
+    @Test func deviceTokensAreLowercaseHex() {
+        #expect(Push.hex(Data([0x00, 0x0f, 0xab, 0xFF])) == "000fabff")
+    }
+
+    @Test func notificationLinksOpenTheExactThing() {
+        #expect(Push.route(for: "/work-orders/7f3a") == .job("7f3a"))
+        #expect(Push.route(for: "/service-requests/1b2c") == .request("1b2c"))
+        #expect(Push.route(for: "/leases/9d/balance") == .lease("9d"))
+        #expect(Push.route(for: "/leases/9d/charges") == .lease("9d"))
+        #expect(Push.route(for: "/leases") == nil)
+        #expect(Push.route(for: "/reports/rent-roll") == nil)
+    }
+
+    @Test func theInboxCountsAndMarksRead() async throws {
+        StubProtocol.handler = { request in
+            request.url?.path == "/v1/me/notifications/unread" ? (200, Data(#"{"unread":3}"#.utf8)) : (200, Data(#"{"unread":1}"#.utf8))
+        }
+        let service = PMPService(api: client())
+        #expect(try await service.unreadCount() == 3)
+        #expect(try await service.markAllRead(link: "/work-orders/7f3a") == 1)
+        let request = try #require(StubProtocol.lastRequest)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.absoluteString == "https://api.test/v1/me/notifications/read")
+        let body = try #require(request.httpBodyStream.map(Self.read))
+        #expect(try JSONSerialization.jsonObject(with: body) as? [String: String] == ["link": "/work-orders/7f3a"])
+    }
+
+    @Test func inboxMessagesDecode() async throws {
+        StubProtocol.handler = { _ in
+            (200, Data(#"[{"id":"n1","messageClass":"EMERGENCY","channel":"IN_APP","title":"Emergency: Burst pipe","body":null,"link":"/service-requests/r1","status":"SENT","sendAt":"2027-03-02T09:00:00Z","sentAt":"2027-03-02T09:00:00Z","readAt":null}]"#.utf8))
+        }
+        let inbox = try await PMPService(api: client()).inbox()
+        #expect(inbox.count == 1)
+        #expect(inbox[0].isUnread)
+        #expect(Push.route(for: inbox[0].link) == .request("r1"))
+    }
+
+    @Test func notificationLinksOpenTheirTab() {
+        #expect(Push.tab(for: "/work-orders/7f3a") == .jobs)
+        #expect(Push.tab(for: "/service-requests/1b2c") == .repairs)
+        #expect(Push.tab(for: "/leases/9d/balance") == .home)
+        #expect(Push.tab(for: "https://192.168.68.63/leases/9d") == .home)
+        #expect(Push.tab(for: "/somewhere-else") == nil)
+        #expect(Push.tab(for: nil) == nil)
+    }
+
+    @Test func registeringThisPhoneSendsTheTokenAndEnvironment() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await PMPService(api: client()).registerDevice(token: "abcd", environment: "sandbox", bundleId: "com.pmp.app")
+        let request = try #require(StubProtocol.lastRequest)
+        #expect(request.httpMethod == "PUT")
+        #expect(request.url?.absoluteString == "https://api.test/v1/me/devices")
+        let body = try #require(request.httpBodyStream.map(Self.read))
+        let sent = try JSONSerialization.jsonObject(with: body) as? [String: String]
+        #expect(sent == ["token": "abcd", "environment": "sandbox", "bundleId": "com.pmp.app"])
+    }
+
+    @Test func signingOutOfThisPhoneDeletesIt() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await PMPService(api: client()).unregisterDevice(token: "abcd")
+        #expect(StubProtocol.lastRequest?.httpMethod == "DELETE")
+        #expect(StubProtocol.lastRequest?.url?.absoluteString == "https://api.test/v1/me/devices/abcd")
+    }
+
     private static func properties(_ data: Data) -> [CFString: Any] {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return [:] }
@@ -282,3 +369,4 @@ struct APITests {
         return data
     }
 }
+

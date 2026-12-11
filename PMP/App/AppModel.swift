@@ -1,6 +1,8 @@
 import AuthenticationServices
 import Foundation
 import Observation
+import UIKit
+import UserNotifications
 
 /// The signed-in session: tokens (kept in the Keychain, refreshed when they run out), the person's
 /// organizations and the one the app works in, and the API client that uses both.
@@ -15,6 +17,11 @@ final class AppModel {
     private(set) var vendors: [Vendor] = []
     private(set) var profile = Profile()
     var signInError: String?
+    /// A tapped notification (or inbox message) asks to show this; MainTabs picks its tab, and the
+    /// tab's screen opens it and clears it.
+    var route: Route?
+    /// Unread inbox messages in this organization: the Inbox tab's number and the app icon's.
+    private(set) var unread = 0
 
     let config: AppConfig
     @ObservationIgnored private let oidc: OIDCClient
@@ -22,6 +29,8 @@ final class AppModel {
     @ObservationIgnored private var tokens: Tokens?
     @ObservationIgnored private var refreshing: Task<Tokens, Error>?
     @ObservationIgnored private(set) var api: APIClient!
+    /// This phone's push token from Apple, once it gave one.
+    @ObservationIgnored private var pushToken: String?
 
     var service: PMPService { PMPService(api: api) }
 
@@ -93,13 +102,6 @@ final class AppModel {
         store.save(fresh)
     }
 
-    /// The same, signing in through the system's web sign-in sheet of the view asking.
-    func withRecentSignIn<T>(session: WebAuthenticationSession, _ operation: () async throws -> T) async throws -> T {
-        try await withRecentSignIn(authenticate: { url in
-            try await session.authenticate(using: url, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral)
-        }, operation)
-    }
-
     /// Runs `operation`; when the API asks for a recent sign-in, signs in again and runs it once more.
     func withRecentSignIn<T>(authenticate: (URL) async throws -> URL,
                              _ operation: () async throws -> T) async throws -> T {
@@ -112,6 +114,7 @@ final class AppModel {
     }
 
     func signOut() {
+        forgetThisPhone()
         refreshing?.cancel()
         refreshing = nil
         tokens = nil
@@ -120,6 +123,8 @@ final class AppModel {
         organization = nil
         vendors = []
         api.orgId = nil
+        route = nil
+        setUnread(0)
         profile = Profile()
         phase = .signedOut
     }
@@ -132,6 +137,7 @@ final class AppModel {
         UserDefaults.standard.set(membership.orgId, forKey: Self.orgKey)
         vendors = []
         Task { await loadVendors() }
+        refreshUnread()
     }
 
     func loadVendors() async {
@@ -146,6 +152,8 @@ final class AppModel {
                 choose(chosen)
             }
             phase = .signedIn
+            refreshUnread()
+            await enablePush()
         } catch let error as APIError where error.status == 401 {
             signOut()
         } catch {
@@ -153,6 +161,81 @@ final class AppModel {
             phase = .signedIn
             signInError = Self.describe(error)
         }
+    }
+
+    // ---- push notifications ----
+
+    /// Signed in: ask once whether the app may notify; when it may, get this phone's token from Apple
+    /// (it arrives in pushTokenReceived, on every launch).
+    func enablePush() async {
+        let center = UNUserNotificationCenter.current()
+        let status = await withCheckedContinuation { (done: CheckedContinuation<UNAuthorizationStatus, Never>) in
+            center.getNotificationSettings { done.resume(returning: $0.authorizationStatus) }
+        }
+        switch status {
+        case .notDetermined:
+            guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
+        case .authorized, .provisional, .ephemeral:
+            break
+        default:
+            return   // the person said no; Settings can change that
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func pushTokenReceived(_ token: String) {
+        pushToken = token
+        Task { await registerPhone() }
+    }
+
+    /// Tells the API this phone receives the person's pushes. Quietly gives up: the next launch tries again.
+    private func registerPhone() async {
+        guard phase == .signedIn, organization != nil, let pushToken else { return }
+        try? await service.registerDevice(token: pushToken, environment: Push.environment,
+                                          bundleId: Bundle.main.bundleIdentifier)
+    }
+
+    /// Signing out: this phone stops getting the person's pushes. Uses the token still in hand, since
+    /// signing out forgets it at once; if that token has already run out, the next person to sign in on
+    /// this phone takes the device over.
+    private func forgetThisPhone() {
+        guard let pushToken, let access = tokens?.accessToken, let orgId = api.orgId else { return }
+        var request = URLRequest(url: api.url("/v1/me/devices/\(pushToken)", query: [:]))
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        request.setValue(orgId, forHTTPHeaderField: "X-Org-Id")
+        Task.detached { _ = try? await URLSession.shared.data(for: request) }
+    }
+
+    /// A tapped notification's link: show what it is about, in its organization (once signed in, if
+    /// the app is just starting), and count what was said about it as read.
+    func open(link: String?, orgId: String? = nil) {
+        if let orgId, orgId != organization?.orgId, let membership = memberships.first(where: { $0.orgId == orgId }) {
+            choose(membership)
+        }
+        guard let route = Push.route(for: link) else { return }
+        self.route = route
+        if let link { Task { await markRead(link: link) } }
+    }
+
+    // ---- inbox ----
+
+    func refreshUnread() {
+        Task {
+            guard phase == .signedIn, organization != nil, let count = try? await service.unreadCount() else { return }
+            setUnread(count)
+        }
+    }
+
+    /// Everything (no link), or what was said about one thing.
+    func markRead(link: String? = nil) async {
+        guard phase == .signedIn, organization != nil, let count = try? await service.markAllRead(link: link) else { return }
+        setUnread(count)
+    }
+
+    func setUnread(_ count: Int) {
+        unread = count
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
     }
 
     // ---- tokens ----

@@ -6,3 +6,10 @@ PMP_OIDC_REDIRECT_URI = com.pmp.app:/oauth2redirect
 // offline_access keeps the app signed in past a Keycloak session (the realm must allow it for the user)
 PMP_OIDC_SCOPE = openid profile email offline_access
 PMP_TEST_PAYMENTS = NO
+// The app's identity with Apple. A bundle id is unique across all of Apple, so for a real phone and push
+// use one registered to your team (with Push Notifications) and your Team ID, in Config/Local.xcconfig.
+PMP_BUNDLE_ID = com.pmp.app
+PMP_DEVELOPMENT_TEAM =
+
+// Overrides that stay on this Mac: Config/Local.xcconfig, not in Git
+#include? "Local.xcconfig"

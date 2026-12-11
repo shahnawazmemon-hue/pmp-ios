@@ -17,7 +17,7 @@ open PMP.xcodeproj
 Pick an iPhone simulator and run (⌘R). Tests: ⌘U, or
 
 ```bash
-xcodebuild test -project PMP.xcodeproj -scheme PMP -destination 'platform=iOS Simulator,name=iPhone 16'
+xcodebuild test -project PMP.xcodeproj -scheme PMP -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 Run `xcodegen generate` again after pulling changes that add or move files.

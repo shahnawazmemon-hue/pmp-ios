@@ -17,8 +17,11 @@ final class AppModel {
     private(set) var vendors: [Vendor] = []
     private(set) var profile = Profile()
     var signInError: String?
-    /// A tapped notification asks for this tab; MainTabs switches to it and clears it.
-    var openedTab: AppTab?
+    /// A tapped notification (or inbox message) asks to show this; MainTabs picks its tab, and the
+    /// tab's screen opens it and clears it.
+    var route: Route?
+    /// Unread inbox messages in this organization: the Inbox tab's number and the app icon's.
+    private(set) var unread = 0
 
     let config: AppConfig
     @ObservationIgnored private let oidc: OIDCClient
@@ -120,6 +123,8 @@ final class AppModel {
         organization = nil
         vendors = []
         api.orgId = nil
+        route = nil
+        setUnread(0)
         profile = Profile()
         phase = .signedOut
     }
@@ -132,6 +137,7 @@ final class AppModel {
         UserDefaults.standard.set(membership.orgId, forKey: Self.orgKey)
         vendors = []
         Task { await loadVendors() }
+        refreshUnread()
     }
 
     func loadVendors() async {
@@ -146,6 +152,7 @@ final class AppModel {
                 choose(chosen)
             }
             phase = .signedIn
+            refreshUnread()
             await enablePush()
         } catch let error as APIError where error.status == 401 {
             signOut()
@@ -200,10 +207,35 @@ final class AppModel {
         Task.detached { _ = try? await URLSession.shared.data(for: request) }
     }
 
-    /// A tapped notification's link: show the tab it is about (once signed in, if the app is just starting).
-    func open(link: String?) {
-        guard let tab = Push.tab(for: link) else { return }
-        openedTab = tab
+    /// A tapped notification's link: show what it is about, in its organization (once signed in, if
+    /// the app is just starting), and count what was said about it as read.
+    func open(link: String?, orgId: String? = nil) {
+        if let orgId, orgId != organization?.orgId, let membership = memberships.first(where: { $0.orgId == orgId }) {
+            choose(membership)
+        }
+        guard let route = Push.route(for: link) else { return }
+        self.route = route
+        if let link { Task { await markRead(link: link) } }
+    }
+
+    // ---- inbox ----
+
+    func refreshUnread() {
+        Task {
+            guard phase == .signedIn, organization != nil, let count = try? await service.unreadCount() else { return }
+            setUnread(count)
+        }
+    }
+
+    /// Everything (no link), or what was said about one thing.
+    func markRead(link: String? = nil) async {
+        guard phase == .signedIn, organization != nil, let count = try? await service.markAllRead(link: link) else { return }
+        setUnread(count)
+    }
+
+    func setUnread(_ count: Int) {
+        unread = count
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
     }
 
     // ---- tokens ----

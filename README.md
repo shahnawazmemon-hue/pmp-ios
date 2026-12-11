@@ -52,6 +52,7 @@ Overrides for your machine only go in `Config/Local.xcconfig` (ignored by Git). 
 | Home | the lease (opens straight into it when there is one): the address, what you owe, Pay, autopay with a limit, open charges, payments |
 | Repairs | what you reported and how far it got; report a new problem with kind, urgency, details and up to 6 photos; on a request: its photos (add more), and stars for the vendor once it is fixed |
 | Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; the reported photos, and adding your own while on the job; emergency offers show the time to accept by; invoices and money waiting to be collected |
+| Inbox | everything the app told you here, newest first, unread ones marked (the tab and the app icon show how many); tapping one opens the job, repair or lease it is about; mark all read |
 | Account | name and email, the property manager (switch if there are several), the bank account money owed to you goes to, sign out |
 
 After upload the server scans each photo for malware (a few seconds, shown as "Checking") and makes
@@ -64,12 +65,23 @@ app stays signed in for weeks, so when the API asks (401 `insufficient_user_auth
 Keycloak's sign-in sheet for the password again (and the second step, if set up), then finishes the
 action. Cancelling does nothing.
 
+## Paying and payouts
+
+Cards and bank accounts are added in Stripe's own sheet when the API runs with Stripe (see the API's
+README, "Stripe test mode on the LAN"): card numbers and bank logins go to Stripe, never to the API.
+Test card `4242 4242 4242 4242` (any future date, any CVC); bank: "Test Institution". Payouts (vendors,
+owners) go through Stripe's onboarding pages, opened in the app; when you come back, the app adds the
+account once Stripe has it ready. With the API's fake provider (no Stripe keys), the same buttons add
+test methods. The Stripe SDK comes from Swift Package Manager (`xcodegen generate` adds it; the first
+build downloads it).
+
 ## Push notifications
 
 Once signed in, the app asks once whether it may send notifications. If you allow it, the phone gets
 its push token from Apple and tells the API (`PUT /v1/me/devices`); signing out removes it. Emergency
 offers, payment reminders and repair updates then arrive as notifications, also as banners while the
-app is open, and tapping one opens its tab (Jobs, Repairs or Home).
+app is open, and tapping one opens the job, repair or lease it is about, switching to its property
+manager first if you have several. Opening it counts what was said about it as read.
 
 Push needs a real iPhone (or a simulator on Apple silicon) and your own Apple identity, because a
 bundle id is unique across all of Apple:
@@ -95,5 +107,5 @@ not charged twice. A declined payment starts a new attempt.
 ## Not done yet
 
 - A real payment provider's sheet for adding cards and bank accounts (only the test account now).
-- Giving notice, documents. Notifications open their tab, not the exact job or request yet.
+- Giving notice, documents.
 - CI on GitHub's macOS runners.

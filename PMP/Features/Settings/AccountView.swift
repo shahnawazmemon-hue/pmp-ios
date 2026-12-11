@@ -4,6 +4,12 @@ import SwiftUI
 struct AccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     @State private var payoutAccount: PaymentMethod?
     @State private var choosingPayoutAccount = false
     @State private var error: String?
@@ -56,7 +62,7 @@ struct AccountView: View {
             .sheet(isPresented: $choosingPayoutAccount) {
                 ReceivingAccountPicker(title: "Payouts go to") { methodId in
                     do {
-                        payoutAccount = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+                        payoutAccount = try await model.withRecentSignIn(authenticate: signInSheet) {
                             try await model.service.setPayoutAccount(methodId)
                         }
                         error = nil

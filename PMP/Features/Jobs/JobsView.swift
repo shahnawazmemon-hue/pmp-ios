@@ -92,6 +92,12 @@ private struct JobRow: View {
 private struct CollectRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     let payout: Payout
     let collected: () async -> Void
     @State private var choosing = false
@@ -110,7 +116,7 @@ private struct CollectRow: View {
         .sheet(isPresented: $choosing) {
             ReceivingAccountPicker(title: "Collect \(Format.money(payout.amount))") { methodId in
                 do {
-                    _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+                    let _: Payout = try await model.withRecentSignIn(authenticate: signInSheet) {
                         try await model.service.collect(payout.id, methodId: methodId)
                     }
                     await collected()
@@ -126,6 +132,12 @@ private struct CollectRow: View {
 struct ReceivingAccountPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     @Environment(\.dismiss) private var dismiss
     let title: String
     let chosen: (String) async -> Void
@@ -167,7 +179,7 @@ struct ReceivingAccountPicker: View {
 
     private func addTestBank() async {
         do {
-            _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+            let _: PaymentMethod = try await model.withRecentSignIn(authenticate: signInSheet) {
                 try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
             }
             await load()

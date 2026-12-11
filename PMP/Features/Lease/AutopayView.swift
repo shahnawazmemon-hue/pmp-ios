@@ -6,6 +6,12 @@ import SwiftUI
 struct AutopayView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     @Environment(\.dismiss) private var dismiss
     let lease: Lease
 
@@ -66,7 +72,7 @@ struct AutopayView: View {
         busy = true
         defer { busy = false }
         do {
-            _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+            let _: Autopay = try await model.withRecentSignIn(authenticate: signInSheet) {
                 try await model.service.setAutopay(lease.id, methodId: methodId, maxAmount: limit,
                                                    currency: lease.monthlyRent.currency)
             }

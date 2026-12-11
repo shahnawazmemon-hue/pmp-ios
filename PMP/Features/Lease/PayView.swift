@@ -6,6 +6,12 @@ import SwiftUI
 struct PayView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    /// The system's web sign-in sheet, for an action that needs a recent sign-in.
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
     @Environment(\.dismiss) private var dismiss
     let lease: Lease
     let suggested: Decimal
@@ -93,7 +99,7 @@ struct PayView: View {
 
     private func addTestBank() async {
         do {
-            let added = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+            let added: PaymentMethod = try await model.withRecentSignIn(authenticate: signInSheet) {
                 try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
             }
             await loadMethods()
@@ -109,7 +115,7 @@ struct PayView: View {
         defer { busy = false }
         do {
             // Paying needs a sign-in from the last few minutes: asked here when it is older
-            let payment = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
+            let payment: Payment = try await model.withRecentSignIn(authenticate: signInSheet) {
                 try await model.service.pay(leaseId: lease.id, methodId: methodId, amount: amount,
                                             currency: lease.monthlyRent.currency, idempotencyKey: attempt)
             }

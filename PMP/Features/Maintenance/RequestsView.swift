@@ -108,8 +108,9 @@ struct ReportView: View {
                 }
                 Section {
                     PickedPhotos(photos: $photos)
+                    let pickerTitle = photos.isEmpty ? "Add photos" : "Change photos"
                     PhotosPicker(selection: $picked, maxSelectionCount: 6, matching: .images) {
-                        Label(photos.isEmpty ? "Add photos" : "Change photos", systemImage: "photo.on.rectangle")
+                        Label(pickerTitle, systemImage: "photo.on.rectangle")
                     }
                 } header: {
                     Text("Photos")

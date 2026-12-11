@@ -169,8 +169,10 @@ struct AddPhotosButton: View {
     @State private var error: String?
 
     var body: some View {
+        // The picker's label is built off the main actor: hand it plain values, not the view's state
+        let pickerTitle = busy ? "Sending photos…" : "Add photos"
         PhotosPicker(selection: $picked, maxSelectionCount: 6, matching: .images) {
-            Label(busy ? "Sending photos…" : "Add photos", systemImage: "photo.badge.plus")
+            Label(pickerTitle, systemImage: "photo.badge.plus")
         }
         .disabled(busy)
         .onChange(of: picked) { _, items in

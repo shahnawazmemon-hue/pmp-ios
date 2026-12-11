@@ -110,7 +110,7 @@ private struct CollectRow: View {
         .sheet(isPresented: $choosing) {
             ReceivingAccountPicker(title: "Collect \(Format.money(payout.amount))") { methodId in
                 do {
-                    _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                    _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                         try await model.service.collect(payout.id, methodId: methodId)
                     }
                     await collected()
@@ -167,7 +167,7 @@ struct ReceivingAccountPicker: View {
 
     private func addTestBank() async {
         do {
-            _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+            _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                 try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
             }
             await load()

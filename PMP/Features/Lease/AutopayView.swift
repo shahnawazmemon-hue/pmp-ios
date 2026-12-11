@@ -66,7 +66,7 @@ struct AutopayView: View {
         busy = true
         defer { busy = false }
         do {
-            _ = try await model.withRecentSignIn(session: webAuthenticationSession) {
+            _ = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                 try await model.service.setAutopay(lease.id, methodId: methodId, maxAmount: limit,
                                                    currency: lease.monthlyRent.currency)
             }

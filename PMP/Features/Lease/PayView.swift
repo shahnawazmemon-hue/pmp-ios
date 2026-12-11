@@ -93,7 +93,7 @@ struct PayView: View {
 
     private func addTestBank() async {
         do {
-            let added = try await model.withRecentSignIn(session: webAuthenticationSession) {
+            let added = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                 try await model.service.addPaymentMethod(type: "ACH", providerToken: "fake_tok_bank")
             }
             await loadMethods()
@@ -109,7 +109,7 @@ struct PayView: View {
         defer { busy = false }
         do {
             // Paying needs a sign-in from the last few minutes: asked here when it is older
-            let payment = try await model.withRecentSignIn(session: webAuthenticationSession) {
+            let payment = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                 try await model.service.pay(leaseId: lease.id, methodId: methodId, amount: amount,
                                             currency: lease.monthlyRent.currency, idempotencyKey: attempt)
             }

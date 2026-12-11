@@ -56,7 +56,7 @@ struct AccountView: View {
             .sheet(isPresented: $choosingPayoutAccount) {
                 ReceivingAccountPicker(title: "Payouts go to") { methodId in
                     do {
-                        payoutAccount = try await model.withRecentSignIn(session: webAuthenticationSession) {
+                        payoutAccount = try await model.withRecentSignIn(authenticate: { try await webAuthenticationSession.authenticate(using: $0, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral) }) {
                             try await model.service.setPayoutAccount(methodId)
                         }
                         error = nil

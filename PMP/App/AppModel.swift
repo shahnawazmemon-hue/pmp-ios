@@ -1,7 +1,6 @@
 import AuthenticationServices
 import Foundation
 import Observation
-import SwiftUI   // with AuthenticationServices: WebAuthenticationSession (a cross-import overlay)
 import UIKit
 import UserNotifications
 
@@ -98,13 +97,6 @@ final class AppModel {
         }
         tokens = fresh
         store.save(fresh)
-    }
-
-    /// The same, signing in through the system's web sign-in sheet of the view asking.
-    func withRecentSignIn<T>(session: WebAuthenticationSession, _ operation: () async throws -> T) async throws -> T {
-        try await withRecentSignIn(authenticate: { url in
-            try await session.authenticate(using: url, callbackURLScheme: "com.pmp.app", preferredBrowserSession: .ephemeral)
-        }, operation)
     }
 
     /// Runs `operation`; when the API asks for a recent sign-in, signs in again and runs it once more.

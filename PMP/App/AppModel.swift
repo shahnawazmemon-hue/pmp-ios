@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Foundation
 import Observation
+import SwiftUI   // with AuthenticationServices: WebAuthenticationSession (a cross-import overlay)
 import UIKit
 import UserNotifications
 

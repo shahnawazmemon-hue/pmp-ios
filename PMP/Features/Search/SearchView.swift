@@ -25,7 +25,7 @@ struct SearchView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
-                LoadableView(state: results, retry: load) { results in
+                LoadableView(state: results, retry: { await load() }) { results in
                     if showMap {
                         map(results.items)
                     } else if results.items.isEmpty {

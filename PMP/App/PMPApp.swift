@@ -24,40 +24,53 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.phase {
-        case .starting:
+        // One tab bar for everyone, so signing in (to apply for a home, say) keeps the search where it was
+        if model.phase == .starting {
             ProgressView()
-        case .signedOut:
-            SignInView()
-        case .signedIn:
-            if model.organization == nil {
-                NoOrganizationView()
-            } else {
-                MainTabs()
-            }
+        } else {
+            MainTabs()
         }
     }
 }
 
-/// Tenants see their home and repairs; someone who signs in for a vendor also sees their jobs
-/// (first, when they have no home here).
+/// Anyone can find a home. Tenants also see their home and repairs; someone who signs in for a vendor
+/// also sees their jobs (first, when they have no home here). Signed out, the last tab signs in.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selection: AppTab = .home
+    @State private var selection: AppTab = .search
+
+    private var member: Bool { model.phase == .signedIn && model.organization != nil }
 
     var body: some View {
         TabView(selection: $selection) {
-            if !model.vendors.isEmpty {
-                Tab("Jobs", systemImage: "hammer", value: AppTab.jobs) { JobsView() }
+            if member {
+                if !model.vendors.isEmpty {
+                    Tab("Jobs", systemImage: "hammer", value: AppTab.jobs) { JobsView() }
+                }
+                Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
+                Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
             }
-            Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
-            Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
-            Tab("Inbox", systemImage: "bell", value: AppTab.inbox) { InboxView() }
-                .badge(model.unread)
-            Tab("Account", systemImage: "person.crop.circle", value: AppTab.account) { AccountView() }
+            Tab("Find a home", systemImage: "magnifyingglass", value: AppTab.search) { SearchView() }
+            if member {
+                Tab("Inbox", systemImage: "bell", value: AppTab.inbox) { InboxView() }
+                    .badge(model.unread)
+                Tab("Account", systemImage: "person.crop.circle", value: AppTab.account) { AccountView() }
+            } else if model.phase == .signedIn {
+                Tab("Account", systemImage: "person.crop.circle", value: AppTab.account) { NoOrganizationView() }
+            } else {
+                Tab("Sign in", systemImage: "person.crop.circle", value: AppTab.account) { SignInView() }
+            }
         }
-        .onAppear { if !model.vendors.isEmpty && model.route == nil { selection = .jobs } }
+        .onAppear {
+            if member { selection = model.vendors.isEmpty ? .home : .jobs }
+            if model.route != nil { follow() }
+        }
+        // Signed in from the Sign in tab: on to their home. Signed in from a home's Apply: stay there.
+        .onChange(of: member) { _, now in
+            if now && selection == .account { selection = .home }
+            if !now && selection != .account { selection = .search }
+        }
         .onChange(of: model.vendors.isEmpty) { _, none in
             if model.route != nil { follow() } else if !none && selection == .home { selection = .jobs }
         }

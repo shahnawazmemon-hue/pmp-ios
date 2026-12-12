@@ -52,6 +52,7 @@ Overrides for your machine only go in `Config/Local.xcconfig` (ignored by Git). 
 | Home | the lease (opens straight into it when there is one): the address, what you owe, Pay, autopay with a limit, open charges, payments |
 | Repairs | what you reported and how far it got; report a new problem with kind, urgency, details and up to 6 photos; on a request: its photos (add more), and stars for the vendor once it is fixed |
 | Jobs | for someone who signs in for a vendor: open jobs first; accept or decline, directions, check in on site (location, once), mark as done with notes and an invoice; the reported photos, and adding your own while on the job; emergency offers show the time to accept by; invoices and money waiting to be collected |
+| Find a home | for anyone, signed in or not: homes for rent on a map with price pins (move the map, then *Search this area*) or as a list; search by place, filters for bedrooms, rent, type, pets and amenities. A home's page: photos, video and floor plans, facts, amenities and policies, a map with nearby schools, groceries, transit, parks, health care and places to eat (OpenStreetMap), *Ask for a tour* (no account) and *Apply* (signs in first; *Register* on the sign-in page makes an account). *My applications* lists your own and lets you withdraw one still open |
 | Inbox | everything the app told you here, newest first, unread ones marked (the tab and the app icon show how many); tapping one opens the job, repair or lease it is about; mark all read |
 | Account | name and email, the property manager (switch if there are several), the bank account money owed to you goes to, sign out |
 
@@ -104,8 +105,10 @@ Debug builds register as `sandbox`, Release builds (TestFlight, App Store) as `p
 Paying sends one idempotency key per attempt: if the answer is lost and you tap Pay again, you are
 not charged twice. A declined payment starts a new attempt.
 
+Signed out, the tabs are *Find a home* and *Sign in*; signed in with no home yet, *Find a home* and
+*Account*. Signing in from a home's *Apply* keeps you on that home.
+
 ## Not done yet
 
-- A real payment provider's sheet for adding cards and bank accounts (only the test account now).
 - Giving notice, documents.
 - CI on GitHub's macOS runners.

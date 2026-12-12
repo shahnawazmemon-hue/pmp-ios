@@ -14,7 +14,7 @@ struct SignInView: View {
                 .foregroundStyle(.tint)
             VStack(spacing: 8) {
                 Text("Your home, in one place").font(.title2.bold())
-                Text("Pay rent, see what you owe, and report repairs.")
+                Text("Pay rent, see what you owe, and report repairs. Looking for a place? Find a home needs no account.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -52,7 +52,7 @@ struct NoOrganizationView: View {
         ContentUnavailableView {
             Label("No home yet", systemImage: "house")
         } description: {
-            Text("You are signed in, but no property manager has added you yet. Open the invitation email from them on this phone, then try again.")
+            Text("You are signed in, but no property manager has added you yet. Open the invitation email from them on this phone, then try again. Meanwhile, Find a home shows homes for rent, and your applications.")
         } actions: {
             Button("Sign out") { model.signOut() }
         }

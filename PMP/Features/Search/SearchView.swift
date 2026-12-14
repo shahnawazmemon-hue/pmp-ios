@@ -36,6 +36,7 @@ struct SearchView: View {
                     }
                 }
             }
+            .background(Theme.background)
             .navigationTitle("Find a home")
             .searchable(text: $filters.text, prompt: "City, street or ZIP")
             .onSubmit(of: .search) { Task { await load() } }
@@ -73,7 +74,7 @@ struct SearchView: View {
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(selected == listing.id ? Color.accentColor : Color(.systemBackground), in: Capsule())
+                            .background(selected == listing.id ? Theme.accent : Theme.card, in: Capsule())
                             .foregroundStyle(selected == listing.id ? Color.white : Color.primary)
                             .overlay(Capsule().stroke(.secondary.opacity(0.4)))
                             .shadow(radius: 1)
@@ -151,7 +152,7 @@ struct ListingRow: View {
     let listing: Listing
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Group {
                 if let url = listing.cover?.thumbUrl {
                     AsyncImage(url: url) { image in
@@ -160,21 +161,24 @@ struct ListingRow: View {
                         Color.secondary.opacity(0.15)
                     }
                 } else {
-                    Image(systemName: "house").font(.title2).foregroundStyle(.secondary)
+                    Image(systemName: "house.fill").font(.title2).foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.secondary.opacity(0.12))
+                        .background(Theme.accentSoft)
                 }
             }
-            .frame(width: 96, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(width: 112, height: 88)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(listing.rent).font(.headline)
+                    Text(listing.rent).font(.title3.weight(.heavy))
                     Text("/month").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(listing.facts).font(.subheadline)
                 Text("\(listing.title), \(listing.city)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let amenity = listing.amenities.first {
+                    Tag(text: Format.label(amenity)).padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }

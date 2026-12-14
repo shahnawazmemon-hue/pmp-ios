@@ -42,17 +42,17 @@ struct StatusBadge: View {
     var body: some View {
         Text(Format.label(status))
             .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
             .foregroundStyle(color)
-            .overlay(Capsule().stroke(color))
+            .background(color.opacity(0.14), in: Capsule())
     }
 
     private var color: Color {
         switch status {
         case "ACTIVE", "PAID", "SETTLED", "COMPLETED": .green
-        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED", "SUBMITTED": .orange
-        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "REVIEWING", "APPROVED": .blue
+        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED", "SUBMITTED": Theme.coral
+        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "REVIEWING", "APPROVED": Theme.accent
         case "FAILED", "RETURNED", "REJECTED", "DECLINED": .red
         default: .secondary
         }

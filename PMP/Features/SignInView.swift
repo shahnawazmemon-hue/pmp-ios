@@ -9,11 +9,14 @@ struct SignInView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            Image(systemName: "house.lodge")
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
+            Image(systemName: "house.fill")
+                .font(.system(size: 44, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 96, height: 96)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             VStack(spacing: 8) {
-                Text("Your home, in one place").font(.title2.bold())
+                Text("Nestly").font(.largeTitle.weight(.heavy))
+                Text("Your home, in one place").font(.title3.bold())
                 Text("Pay rent, see what you owe, and report repairs. Looking for a place? Find a home needs no account.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -37,8 +40,7 @@ struct SignInView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(PillButtonStyle())
             .disabled(busy)
         }
         .padding(24)

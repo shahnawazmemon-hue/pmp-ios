@@ -40,12 +40,15 @@ struct StatusBadge: View {
     let status: String
 
     var body: some View {
-        Text(Format.label(status))
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .foregroundStyle(color)
-            .background(color.opacity(0.14), in: Capsule())
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(Format.label(status))
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .foregroundStyle(color)
+        .background(color.opacity(0.12), in: Capsule())
     }
 
     private var color: Color {

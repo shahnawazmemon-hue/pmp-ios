@@ -32,7 +32,6 @@ struct RootView: View {
                 MainTabs()
             }
         }
-        .fontDesign(.rounded)
         .tint(Theme.accent)
     }
 }

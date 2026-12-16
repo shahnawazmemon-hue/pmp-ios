@@ -17,21 +17,18 @@ struct ListingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Gallery(media: listing.media)
-                    // The sheet that rounds up over the photos
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
                         header(listing)
+                        section("Details") { facts(listing) }
                         if let description = listing.description, !description.isEmpty {
-                            section("About this home") { Text(description) }
+                            section("About this home") { Text(description).font(.subheadline) }
                         }
-                        section("Amenities and policies") { details(listing) }
+                        section("Amenities") { details(listing) }
                         section("What's nearby") { location(listing) }
                     }
                     .padding(.horizontal)
-                    .padding(.top, 22)
+                    .padding(.top, 16)
                     .padding(.bottom, 24)
-                    .background(Theme.background,
-                                in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous))
-                    .offset(y: -24)
                 }
             }
             .background(Theme.background)
@@ -53,22 +50,19 @@ struct ListingView: View {
     private func header(_ l: Listing) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(l.rent).font(.largeTitle.weight(.heavy))
+                Text(l.rent).font(.title.bold()).monospacedDigit()
                 Text("/month").foregroundStyle(.secondary)
+                Spacer()
+                if let from = l.availableFrom { PillTag(text: "Available \(Format.day(from))") }
             }
-            Text(l.facts).font(.headline)
-            Text("\(l.title), \(l.place)").foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                if let from = l.availableFrom { Tag(text: "Available \(Format.day(from))") }
-                if l.pets != "NONE" { Tag(text: l.petsText, coral: true) }
-            }
-            .padding(.top, 4)
+            Text(l.facts).font(.body.weight(.medium))
+            Text("\(l.title), \(l.place)").font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
     private var actions: some View {
         HStack(spacing: 12) {
-            Button("Book a tour") { showTour = true }
+            Button("Request a tour") { showTour = true }
                 .buttonStyle(PillButtonStyle(filled: false))
             Button("Apply") { showApply = true }
                 .buttonStyle(PillButtonStyle())
@@ -77,6 +71,21 @@ struct ListingView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
         .background(.regularMaterial)
+    }
+
+    private func facts(_ l: Listing) -> some View {
+        VStack(spacing: 0) {
+            if let type = l.type {
+                FactRow(name: "Home type", value: Format.label(type))
+                Divider()
+            }
+            FactRow(name: "Pets", value: l.petsText)
+            Divider()
+            FactRow(name: "Smoking", value: l.smokingAllowed ? "Allowed" : "Not allowed")
+            Divider()
+            FactRow(name: "Utilities included",
+                    value: l.utilitiesIncluded.isEmpty ? "None" : l.utilitiesIncluded.map(Format.label).joined(separator: ", "))
+        }
     }
 
     private func details(_ l: Listing) -> some View {
@@ -94,12 +103,7 @@ struct ListingView: View {
                         .font(.subheadline)
                     }
                 }
-                Divider()
             }
-            LabeledContent("Pets", value: l.petsText)
-            LabeledContent("Smoking", value: l.smokingAllowed ? "Allowed" : "Not allowed")
-            LabeledContent("Utilities included",
-                           value: l.utilitiesIncluded.isEmpty ? "None" : l.utilitiesIncluded.map(Format.label).joined(separator: ", "))
         }
     }
 
@@ -152,8 +156,8 @@ struct ListingView: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.title3.weight(.heavy))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
             content()
         }
         .card()
@@ -177,9 +181,9 @@ private struct Gallery: View {
 
     var body: some View {
         if media.isEmpty {
-            Image(systemName: "house.fill").font(.system(size: 48)).foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity).frame(height: 260)
-                .background(Theme.accentSoft)
+            Image(systemName: "photo").font(.system(size: 40)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).frame(height: 220)
+                .background(Color.secondary.opacity(0.12))
         } else {
             TabView(selection: $page) {
                 ForEach(Array(media.enumerated()), id: \.element.id) { index, item in
@@ -187,7 +191,7 @@ private struct Gallery: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: media.count > 1 ? .always : .never))
-            .frame(height: 320)
+            .frame(height: 280)
             .background(Color.black)
         }
     }
@@ -221,7 +225,7 @@ private struct Gallery: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
                     .padding(8)
-                    .padding(.bottom, 44)
+                    .padding(.bottom, 20)
             }
         }
     }

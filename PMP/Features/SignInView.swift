@@ -12,10 +12,10 @@ struct SignInView: View {
             Image(systemName: "house.fill")
                 .font(.system(size: 44, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 96, height: 96)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .frame(width: 88, height: 88)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             VStack(spacing: 8) {
-                Text("Nestly").font(.largeTitle.weight(.heavy))
+                Text("Ledger").font(.largeTitle.bold())
                 Text("Your home, in one place").font(.title3.bold())
                 Text("Pay rent, see what you owe, and report repairs. Looking for a place? Find a home needs no account.")
                     .foregroundStyle(.secondary)

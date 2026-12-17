@@ -1,6 +1,8 @@
 import CoreLocation
 import MapKit
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One job: what was reported and where, and the next step: accept or decline an offer, check in
 /// on site (the API accepts it only within 150 m of the property), complete with notes and an invoice.
@@ -14,6 +16,7 @@ struct JobView: View {
     @State private var declining = false
     @State private var completing = false
     @State private var photoRevision = 0
+    @State private var assistant = false
 
     var body: some View {
         LoadableView(state: job, retry: load) { job in
@@ -66,12 +69,16 @@ struct JobView: View {
         }
         .navigationTitle("Job")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task {
+            await load()
+            assistant = await model.service.assistantEnabled()
+        }
         .sheet(isPresented: $declining) {
             DeclineSheet { reason in await run { try await model.service.decline(workOrderId, reason: reason) } }
         }
         .sheet(isPresented: $completing) {
-            CompleteSheet(currency: job.value?.workOrder.quote?.currency ?? "USD") { notes, invoice, currency in
+            CompleteSheet(currency: job.value?.workOrder.quote?.currency ?? "USD",
+                          read: invoiceReader) { notes, invoice, currency in
                 await run { try await model.service.complete(workOrderId, notes: notes, invoice: invoice, currency: currency) }
             }
         }
@@ -103,6 +110,14 @@ struct JobView: View {
         default:
             Text(Format.label(job.workOrder.status)).foregroundStyle(.secondary)
         }
+    }
+
+    /// Reads an invoice onto this job; nil when there is no assistant.
+    private var invoiceReader: ((Data, String, String) async throws -> InvoiceDraft)? {
+        guard assistant else { return nil }
+        let service = model.service
+        let id = workOrderId
+        return { data, type, name in try await service.readInvoice(data, contentType: type, name: name, workOrderId: id) }
     }
 
     private func load() async {
@@ -201,9 +216,16 @@ private struct DeclineSheet: View {
 private struct CompleteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let currency: String
+    /// Reads an invoice (data, content type, file name); nil without an assistant.
+    let read: ((Data, String, String) async throws -> InvoiceDraft)?
     let complete: (String, Decimal?, String) async -> Void
     @State private var notes = ""
     @State private var invoice: Decimal?
+    @State private var photo: PhotosPickerItem?
+    @State private var importing = false
+    @State private var reading = false
+    @State private var draft: InvoiceDraft?
+    @State private var readError: String?
 
     var body: some View {
         NavigationStack {
@@ -214,12 +236,42 @@ private struct CompleteSheet: View {
                 Section {
                     TextField("Invoice amount", value: $invoice, format: .currency(code: currency))
                         .keyboardType(.decimalPad)
+                    if read != nil {
+                        if reading {
+                            HStack { ProgressView(); Text("Reading the invoice…").foregroundStyle(.secondary) }
+                        } else {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                Label("Read a photo of the invoice", systemImage: "doc.viewfinder")
+                            }
+                            Button { importing = true } label: { Label("Read an invoice PDF", systemImage: "doc.text") }
+                        }
+                    }
+                    if let draft { InvoiceReading(draft: draft) }
+                    if let readError { Text(readError).font(.footnote).foregroundStyle(.red) }
                 } footer: {
-                    Text("The manager approves the invoice, then you are paid to your bank account.")
+                    Text(read == nil ? "The manager approves the invoice, then you are paid to your bank account."
+                         : "The invoice is attached to the job for the manager. Check the amount before you send it.")
                 }
             }
             .navigationTitle("Mark as done")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                photo = nil
+                Task {
+                    guard let jpeg = await PhotoPrep.load([item]).first else { readError = "That photo could not be read"; return }
+                    await readInvoice(jpeg, "image/jpeg", "invoice.jpg")
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    let open = url.startAccessingSecurityScopedResource()
+                    defer { if open { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url) else { readError = "That file could not be opened"; return }
+                    await readInvoice(data, "application/pdf", url.lastPathComponent)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -229,7 +281,51 @@ private struct CompleteSheet: View {
                             dismiss()
                         }
                     }
+                    .disabled(reading)
                 }
+            }
+        }
+    }
+
+    private func readInvoice(_ data: Data, _ type: String, _ name: String) async {
+        guard let read else { return }
+        reading = true
+        readError = nil
+        defer { reading = false }
+        do {
+            let found = try await read(data, type, name)
+            draft = found
+            if let total = found.total, total.currency == currency { invoice = total.amount }
+            else if let total = found.total { readError = "The invoice is in \(total.currency), the job in \(currency): enter the amount yourself" }
+        } catch {
+            readError = AppModel.describe(error)
+        }
+    }
+}
+
+/// What the assistant read from the invoice, for the vendor to check against the paper.
+struct InvoiceReading: View {
+    let draft: InvoiceDraft
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let total = draft.total {
+                Text("Read: \(Format.money(total))\(draft.invoiceNumber.map { " · \($0)" } ?? "")").font(.subheadline.bold())
+            } else {
+                Text("No total found: enter the amount yourself").font(.subheadline.bold())
+            }
+            ForEach(Array(draft.lines.enumerated()), id: \.offset) { _, line in
+                HStack {
+                    Text(line.description)
+                    Spacer()
+                    if let amount = line.amount, let currency = draft.total?.currency {
+                        Text(Format.money(amount, currency: currency)).monospacedDigit()
+                    }
+                }
+                .font(.footnote)
+            }
+            ForEach(draft.notes, id: \.self) { note in
+                Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
             }
         }
     }

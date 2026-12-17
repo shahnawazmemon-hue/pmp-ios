@@ -98,6 +98,17 @@ struct ServiceRequest: Codable, Hashable, Identifiable {
     var createdAt: String
     var dispatchDueAt: String
     var escalated: Bool
+    var approval: String?           // PENDING, APPROVED, REJECTED; absent from older servers
+    var decisionNote: String?       // why it was turned down, or the manager's note
+
+    /// What the tenant sees: a manager approves every request before a provider is sent.
+    var shownStatus: String {
+        switch approval {
+        case "PENDING" where status == "OPEN": "WAITING_FOR_APPROVAL"
+        case "REJECTED": "TURNED_DOWN"
+        default: status
+        }
+    }
 }
 
 /// What a tenant can report. The API's trades, in the words a tenant would use.

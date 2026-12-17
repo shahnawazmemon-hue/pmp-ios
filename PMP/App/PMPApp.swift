@@ -25,11 +25,14 @@ struct RootView: View {
 
     var body: some View {
         // One tab bar for everyone, so signing in (to apply for a home, say) keeps the search where it was
-        if model.phase == .starting {
-            ProgressView()
-        } else {
-            MainTabs()
+        Group {
+            if model.phase == .starting {
+                ProgressView()
+            } else {
+                MainTabs()
+            }
         }
+        .tint(Theme.accent)
     }
 }
 

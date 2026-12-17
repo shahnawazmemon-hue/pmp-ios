@@ -15,18 +15,24 @@ struct ListingView: View {
     var body: some View {
         LoadableView(state: listing, retry: load) { listing in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 0) {
                     Gallery(media: listing.media)
-                    header(listing)
-                    actions
-                    if let description = listing.description, !description.isEmpty {
-                        section("About this home") { Text(description) }
+                    VStack(alignment: .leading, spacing: 14) {
+                        header(listing)
+                        section("Details") { facts(listing) }
+                        if let description = listing.description, !description.isEmpty {
+                            section("About this home") { Text(description).font(.subheadline) }
+                        }
+                        section("Amenities") { details(listing) }
+                        section("What's nearby") { location(listing) }
                     }
-                    section("Amenities and policies") { details(listing) }
-                    section("Location") { location(listing) }
+                    .padding(.horizontal)
+                    .padding(.top, 16)
+                    .padding(.bottom, 24)
                 }
-                .padding(.bottom, 24)
             }
+            .background(Theme.background)
+            .safeAreaInset(edge: .bottom) { actions }
             .sheet(isPresented: $showTour) { TourSheet(listing: listing) }
             .sheet(isPresented: $showApply) { ApplySheet(listing: listing) }
         }
@@ -42,31 +48,44 @@ struct ListingView: View {
     }
 
     private func header(_ l: Listing) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(l.rent).font(.title.bold())
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(l.rent).font(.title.bold()).monospacedDigit()
                 Text("/month").foregroundStyle(.secondary)
+                Spacer()
+                if let from = l.availableFrom { PillTag(text: "Available \(Format.day(from))") }
             }
-            Text(l.facts)
-            Text("\(l.title), \(l.place)").foregroundStyle(.secondary)
-            if let from = l.availableFrom { Text("Available from \(Format.day(from))").font(.subheadline) }
+            Text(l.facts).font(.body.weight(.medium))
+            Text("\(l.title), \(l.place)").font(.subheadline).foregroundStyle(.secondary)
         }
-        .padding(.horizontal)
     }
 
     private var actions: some View {
-        HStack {
-            Button { showTour = true } label: {
-                Label("Ask for a tour", systemImage: "calendar").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            Button { showApply = true } label: {
-                Label("Apply", systemImage: "doc.text").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
+        HStack(spacing: 12) {
+            Button("Request a tour") { showTour = true }
+                .buttonStyle(PillButtonStyle(filled: false))
+            Button("Apply") { showApply = true }
+                .buttonStyle(PillButtonStyle())
         }
-        .controlSize(.large)
         .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(.regularMaterial)
+    }
+
+    private func facts(_ l: Listing) -> some View {
+        VStack(spacing: 0) {
+            if let type = l.type {
+                FactRow(name: "Home type", value: Format.label(type))
+                Divider()
+            }
+            FactRow(name: "Pets", value: l.petsText)
+            Divider()
+            FactRow(name: "Smoking", value: l.smokingAllowed ? "Allowed" : "Not allowed")
+            Divider()
+            FactRow(name: "Utilities included",
+                    value: l.utilitiesIncluded.isEmpty ? "None" : l.utilitiesIncluded.map(Format.label).joined(separator: ", "))
+        }
     }
 
     private func details(_ l: Listing) -> some View {
@@ -74,16 +93,17 @@ struct ListingView: View {
             if l.amenities.isEmpty {
                 Text("No amenities listed.").foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 8) {
                     ForEach(l.amenities, id: \.self) { a in
-                        Label(Format.label(a), systemImage: "checkmark").font(.subheadline)
+                        Label {
+                            Text(Format.label(a))
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                        }
+                        .font(.subheadline)
                     }
                 }
             }
-            LabeledContent("Pets", value: l.petsText)
-            LabeledContent("Smoking", value: l.smokingAllowed ? "Allowed" : "Not allowed")
-            LabeledContent("Utilities included",
-                           value: l.utilitiesIncluded.isEmpty ? "None" : l.utilitiesIncluded.map(Format.label).joined(separator: ", "))
         }
     }
 
@@ -97,8 +117,8 @@ struct ListingView: View {
                         .tint(.gray)
                 }
             }
-            .frame(height: 240)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(height: 220)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             if let nearby {
                 if nearby.places.isEmpty {
@@ -109,9 +129,10 @@ struct ListingView: View {
                         if !places.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(category.title, systemImage: category.symbol).font(.headline)
+                                    .foregroundStyle(Theme.accent)
                                 ForEach(places) { p in
                                     HStack {
-                                        Text(p.name)
+                                        Text(p.name).foregroundStyle(.primary)
                                         Spacer()
                                         Text(p.distance).foregroundStyle(.secondary).monospacedDigit()
                                     }
@@ -136,10 +157,10 @@ struct ListingView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.title3.bold())
+            Text(title).font(.headline)
             content()
         }
-        .padding(.horizontal)
+        .card()
     }
 
     private func load() async {
@@ -160,8 +181,8 @@ private struct Gallery: View {
 
     var body: some View {
         if media.isEmpty {
-            Image(systemName: "photo.on.rectangle").font(.largeTitle).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity).frame(height: 200)
+            Image(systemName: "photo").font(.system(size: 40)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).frame(height: 220)
                 .background(Color.secondary.opacity(0.12))
         } else {
             TabView(selection: $page) {

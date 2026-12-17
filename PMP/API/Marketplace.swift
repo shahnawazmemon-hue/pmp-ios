@@ -101,6 +101,24 @@ struct ProviderForm: Hashable {
     }
 }
 
+/// A provider's payout from one organization (collect it there).
+struct ProviderPayout: Codable, Hashable, Identifiable {
+    var orgId: String
+    var payout: Payout
+    var id: String { payout.id }
+
+    /// What reaches the provider: the invoice less the platform's fee.
+    var net: Money {
+        guard let fee = payout.platformFee else { return payout.amount }
+        return Money(amount: payout.amount.amount - fee.amount, currency: payout.amount.currency)
+    }
+}
+
+/// The platform's own space for providers' payout accounts, which serve every organization.
+enum Marketplace {
+    static let space = "00000000-0000-7000-8000-00000000f001"
+}
+
 /// One of a provider's jobs, with the organization it is for (sent as X-Org-Id to act on it).
 struct ProviderJob: Codable, Hashable, Identifiable {
     var orgId: String
@@ -145,6 +163,11 @@ extension PMPService {
     func setOnline(_ online: Bool) async throws -> Provider {
         struct Body: Encodable { let available: Bool }
         return try await api.put("/v1/marketplace/me/availability", body: Body(available: online), sendOrg: false)
+    }
+
+    /// Payouts from every organization, newest first, each showing the platform's fee.
+    func marketplacePayouts() async throws -> [ProviderPayout] {
+        try await api.get("/v1/marketplace/me/payouts", sendOrg: false)
     }
 
     /// Jobs from every organization the provider works for, newest first.

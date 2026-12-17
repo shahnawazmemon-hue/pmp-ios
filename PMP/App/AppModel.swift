@@ -36,6 +36,9 @@ final class AppModel {
 
     var service: PMPService { PMPService(api: api) }
 
+    /// Calls in one organization (or the marketplace space), whatever the app is working in.
+    func service(in orgId: String) -> PMPService { PMPService(api: api.scoped(to: orgId)) }
+
     struct Profile: Equatable {
         var name: String?
         var email: String?

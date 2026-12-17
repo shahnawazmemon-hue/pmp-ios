@@ -1,10 +1,16 @@
+import AuthenticationServices
 import SwiftUI
 
 /// A marketplace provider's work: whether the platform has verified them, going online for offers, and
 /// their jobs from every organization (offers first).
 struct ProviderWorkView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var jobs: Loadable<[ProviderJob]> = .loading
+    @State private var payouts: [ProviderPayout] = []
+    @State private var payoutAccount: PaymentMethod?
+    @State private var choosingAccount = false
+    @State private var collecting: ProviderPayout?
     @State private var editing = false
     @State private var switching = false
     @State private var error: String?
@@ -32,6 +38,23 @@ struct ProviderWorkView: View {
                         }
                         ForEach(open) { job in NavigationLink(value: job) { ProviderJobRow(job: job) } }
                     }
+                    if model.provider?.status == "VERIFIED" || !payouts.isEmpty {
+                        Section {
+                            LabeledContent("Paid to", value: payoutAccount?.title ?? "Not set up yet")
+                            Button(payoutAccount == nil ? "Set up payouts to my bank" : "Change") { choosingAccount = true }
+                        } header: {
+                            Text("Payout account")
+                        } footer: {
+                            Text("Payments from every property manager go here. The platform keeps its fee (10% of each invoice).")
+                        }
+                    }
+                    if !payouts.isEmpty {
+                        Section("Money") {
+                            ForEach(payouts) { item in
+                                PayoutRow(item: item) { collecting = item }
+                            }
+                        }
+                    }
                     let done = all.filter { !["OFFERED", "ACCEPTED", "IN_PROGRESS"].contains($0.workOrder.status) }
                     if !done.isEmpty {
                         Section("Earlier") {
@@ -51,6 +74,33 @@ struct ProviderWorkView: View {
                     .onDisappear { model.workIn(nil) }
             }
             .sheet(isPresented: $editing) { ProviderFormView(existing: model.provider) }
+            // The account lives in the marketplace space, so it serves every organization
+            .sheet(isPresented: $choosingAccount) {
+                ReceivingAccountPicker(title: "Payouts go to", service: model.service(in: Marketplace.space)) { methodId in
+                    do {
+                        payoutAccount = try await model.withRecentSignIn(authenticate: signInSheet) {
+                            try await model.service(in: Marketplace.space).setPayoutAccount(methodId)
+                        }
+                        error = nil
+                    } catch {
+                        self.error = AppModel.describe(error)
+                    }
+                }
+            }
+            // Money waiting because no account was set: collect it in the organization that owes it
+            .sheet(item: $collecting) { item in
+                ReceivingAccountPicker(title: "Collect \(Format.money(item.net))", service: model.service(in: Marketplace.space)) { methodId in
+                    do {
+                        let _: Payout = try await model.withRecentSignIn(authenticate: signInSheet) {
+                            try await model.service(in: item.orgId).collect(item.payout.id, methodId: methodId)
+                        }
+                        error = nil
+                        await load()
+                    } catch {
+                        self.error = AppModel.describe(error)
+                    }
+                }
+            }
         }
         .task { await load() }
         // A notification about a job: open it, in its organization
@@ -66,8 +116,17 @@ struct ProviderWorkView: View {
         }
     }
 
+    private func signInSheet(_ url: URL) async throws -> URL {
+        try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: "com.pmp.app",
+                                                        preferredBrowserSession: .ephemeral)
+    }
+
     private func load() async {
         await model.loadProvider()
+        payouts = (try? await model.service.marketplacePayouts()) ?? []
+        if model.provider != nil {
+            payoutAccount = try? await model.service(in: Marketplace.space).payoutAccount()
+        }
         do {
             jobs = .loaded(try await model.service.marketplaceJobs())
         } catch {
@@ -149,6 +208,31 @@ private struct ProviderJobRow: View {
             }
             Spacer()
             StatusBadge(status: job.workOrder.status)
+        }
+    }
+}
+
+/// One payout: the invoice, the platform's fee, and what reaches the provider.
+private struct PayoutRow: View {
+    let item: ProviderPayout
+    let collect: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Format.money(item.net)).font(.headline)
+                Spacer()
+                StatusBadge(status: item.payout.status)
+            }
+            if let fee = item.payout.platformFee {
+                Text("Invoice \(Format.money(item.payout.amount)) less platform fee \(Format.money(fee))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(item.payout.paidAt.map { "Paid \(Format.dateTime($0))" } ?? "Since \(Format.dateTime(item.payout.createdAt))")
+                .font(.caption).foregroundStyle(.secondary)
+            if item.payout.status == "AWAITING_ACCOUNT" {
+                Button("Collect", action: collect).buttonStyle(.borderedProminent)
+            }
         }
     }
 }

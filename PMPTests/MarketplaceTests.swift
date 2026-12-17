@@ -54,4 +54,14 @@ struct MarketplaceTests {
         #expect(jobs.first?.orgId == "org-1")
         #expect(jobs.first?.id == "w1")
     }
+
+    @Test func aPayoutShowsWhatReachesTheProviderAfterTheFee() throws {
+        let json = #"""
+        [{"orgId":"org-1","payout":{"id":"p1","amount":{"amount":200.0000,"currency":"USD"},"status":"PROCESSING",
+          "createdAt":"2026-12-17T10:00:00Z","platformFee":{"amount":20.0000,"currency":"USD"}}}]
+        """#
+        let payouts = try JSONDecoder().decode([ProviderPayout].self, from: Data(json.utf8))
+        #expect(payouts.first?.net == Money(amount: 180, currency: "USD"))
+        #expect(payouts.first?.orgId == "org-1")
+    }
 }

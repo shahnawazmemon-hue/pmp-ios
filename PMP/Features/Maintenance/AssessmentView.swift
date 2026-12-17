@@ -73,9 +73,10 @@ struct AssessmentSection: View {
     /// Loads it, and while it is pending looks again every few seconds (up to two minutes).
     private func follow() async {
         for _ in 0..<40 {
+            // try? flattens the optional: nil when there is none yet, or when it could not be loaded
             guard let latest = try? await model.service.assessment(ofRequest: requestId) else { return }
             assessment = latest
-            guard latest?.status == "PENDING" else { return }
+            guard latest.status == "PENDING" else { return }
             try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
         }

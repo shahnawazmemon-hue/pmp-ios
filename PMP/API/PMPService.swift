@@ -200,6 +200,52 @@ struct PMPService {
         return try await api.post("/v1/documents/\(ticket.documentId)/complete", body: APIClient.Empty())
     }
 
+    /// A file onto a request (a video, or a photo given as a file): signed upload, straight to storage, checked.
+    func addFile(_ url: URL, toRequest requestId: String, kind: String, contentType: String, name: String) async throws -> Document {
+        struct Body: Encodable {
+            let ownerType = "SERVICE_REQUEST"
+            let ownerId: String
+            let kind: String
+            let fileName: String
+            let contentType: String
+            let sizeBytes: Int
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let ticket: UploadTicket = try await api.post("/v1/documents/uploads", body: Body(
+            ownerId: requestId, kind: kind, fileName: name, contentType: contentType, sizeBytes: data.count))
+        try await api.upload(data, to: ticket.uploadUrl, headers: ticket.headers)
+        return try await api.post("/v1/documents/\(ticket.documentId)/complete", body: APIClient.Empty())
+    }
+
+    /// Every photo and video on a request, whatever its state.
+    func media(ofRequest requestId: String) async throws -> [Document] {
+        let all: [Document] = try await api.get("/v1/documents", query: ["ownerType": "SERVICE_REQUEST", "ownerId": requestId])
+        return all.filter { $0.kind == "PHOTO" || $0.kind == "VIDEO" }
+    }
+
+    /// Nil when nobody asked for one yet (the API answers 404).
+    func assessment(ofRequest requestId: String) async throws -> Assessment? {
+        do {
+            return try await api.get("/v1/service-requests/\(requestId)/assessment") as Assessment
+        } catch let error as APIError where error.status == 404 {
+            return nil
+        }
+    }
+
+    /// Has the assistant read the request once its pictures have passed the virus check (a few seconds
+    /// after upload): waits up to a minute for them, then asks.
+    func assessWhenReady(_ requestId: String) async throws -> Assessment? {
+        for _ in 0..<30 {
+            let media = try await media(ofRequest: requestId)
+            if !media.isEmpty && !media.contains(where: { $0.status == "PROCESSING" || $0.status == "PENDING_UPLOAD" }) {
+                guard media.contains(where: { $0.status == "AVAILABLE" }) else { return nil }
+                return try await api.post("/v1/service-requests/\(requestId)/assessment", body: APIClient.Empty())
+            }
+            try await Task.sleep(for: .seconds(2))
+        }
+        return nil
+    }
+
     /// Nil when the job has not been rated (the API answers 404).
     func rating(_ workOrderId: String) async throws -> Rating? {
         do {

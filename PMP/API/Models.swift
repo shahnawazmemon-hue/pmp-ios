@@ -178,7 +178,7 @@ struct WorkOrder: Codable, Hashable, Identifiable {
     var id: String
     var requestId: String
     var vendorId: String
-    var status: String              // OFFERED, ACCEPTED, DECLINED, LAPSED, IN_PROGRESS, COMPLETED
+    var status: String              // OFFERED, ACCEPTED, DECLINED, LAPSED, WITHDRAWN, IN_PROGRESS, COMPLETED
     var quote: Money?
     var invoice: Money?
     var notes: String?

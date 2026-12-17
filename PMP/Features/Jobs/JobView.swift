@@ -29,16 +29,19 @@ struct JobView: View {
                             .foregroundStyle(job.request.urgency == "EMERGENCY" ? .red : .secondary)
                         if let description = job.request.description { Text(description) }
                         if job.workOrder.status == "OFFERED", job.workOrder.autoOffered == true, let answerBy = job.workOrder.answerBy {
-                            Label("Emergency: accept by \(Format.dateTime(answerBy)) or it goes to another vendor",
+                            Label("Other nearby providers have this offer too. Accept by \(Format.dateTime(answerBy)): the first to accept gets the job.",
                                   systemImage: "timer")
-                                .font(.callout.weight(.semibold)).foregroundStyle(.red)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(job.request.urgency == "EMERGENCY" ? .red : .orange)
                         }
                     }
                 }
-                Section("Photos") {
-                    RequestPhotos(requestId: job.request.id, revision: photoRevision)
-                    if job.workOrder.status == "ACCEPTED" || job.workOrder.status == "IN_PROGRESS" {
-                        AddPhotosButton(requestId: job.request.id) { photoRevision += 1 }
+                if job.workOrder.status != "WITHDRAWN" {   // the job went to someone else: its photos are no longer shared
+                    Section("Photos") {
+                        RequestPhotos(requestId: job.request.id, revision: photoRevision)
+                        if job.workOrder.status == "ACCEPTED" || job.workOrder.status == "IN_PROGRESS" {
+                            AddPhotosButton(requestId: job.request.id) { photoRevision += 1 }
+                        }
                     }
                 }
                 Section("Where") {
@@ -94,6 +97,8 @@ struct JobView: View {
             if let invoice = job.workOrder.invoice { LabeledContent("Invoiced", value: Format.money(invoice)) }
         case "LAPSED":
             Text("Not accepted in time: the job went to another vendor.").foregroundStyle(.secondary)
+        case "WITHDRAWN":
+            Text("Another provider accepted this job first. You don't need to do anything.").foregroundStyle(.secondary)
         default:
             Text(Format.label(job.workOrder.status)).foregroundStyle(.secondary)
         }
@@ -114,6 +119,9 @@ struct JobView: View {
             _ = try await action()
             error = nil
             await load()
+        } catch let taken as APIError where taken.code == "work-order.taken" {
+            error = nil
+            await load()   // shows that someone else took it
         } catch {
             self.error = AppModel.describe(error)
         }

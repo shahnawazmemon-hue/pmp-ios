@@ -56,8 +56,9 @@ final class APIClient {
         try await send("GET", path, query: query, body: Optional<Empty>.none, headers: [:], sendOrg: sendOrg)
     }
 
-    func post<T: Decodable, B: Encodable>(_ path: String, body: B, headers: [String: String] = [:]) async throws -> T {
-        try await send("POST", path, query: [:], body: body, headers: headers, sendOrg: true)
+    func post<T: Decodable, B: Encodable>(_ path: String, body: B, headers: [String: String] = [:],
+                                          sendOrg: Bool = true) async throws -> T {
+        try await send("POST", path, query: [:], body: body, headers: headers, sendOrg: sendOrg)
     }
 
     func put<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {

@@ -51,9 +51,9 @@ struct StatusBadge: View {
     private var color: Color {
         switch status {
         case "ACTIVE", "PAID", "SETTLED", "COMPLETED": .green
-        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED": .orange
-        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS": .blue
-        case "FAILED", "RETURNED", "REJECTED": .red
+        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED", "SUBMITTED": .orange
+        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "REVIEWING", "APPROVED": .blue
+        case "FAILED", "RETURNED", "REJECTED", "DECLINED": .red
         default: .secondary
         }
     }

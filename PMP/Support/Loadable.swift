@@ -40,20 +40,23 @@ struct StatusBadge: View {
     let status: String
 
     var body: some View {
-        Text(Format.label(status))
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .foregroundStyle(color)
-            .overlay(Capsule().stroke(color))
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(Format.label(status))
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .foregroundStyle(color)
+        .background(color.opacity(0.12), in: Capsule())
     }
 
     private var color: Color {
         switch status {
         case "ACTIVE", "PAID", "SETTLED", "COMPLETED": .green
-        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED", "SUBMITTED": .orange
-        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "REVIEWING", "APPROVED": .blue
-        case "FAILED", "RETURNED", "REJECTED", "DECLINED": .red
+        case "OPEN", "PARTIALLY_PAID", "PENDING", "OFFERED", "SUBMITTED", "WAITING_FOR_APPROVAL": Theme.coral
+        case "PROCESSING", "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "REVIEWING", "APPROVED": Theme.accent
+        case "FAILED", "RETURNED", "REJECTED", "DECLINED", "TURNED_DOWN": .red
         default: .secondary
         }
     }

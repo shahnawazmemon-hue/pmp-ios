@@ -141,6 +141,8 @@ struct ReceivingAccountPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let title: String
+    /// Whose accounts: the organization the app works in, unless given (a provider's marketplace space).
+    var service: PMPService? = nil
     let chosen: (String) async -> Void
 
     @State private var accounts: [PaymentMethod] = []
@@ -158,7 +160,7 @@ struct ReceivingAccountPicker: View {
                         }
                     }
                 }
-                SetUpPayoutsButton { _ in await load() }
+                SetUpPayoutsButton(service: service) { _ in await load() }
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle(title)
@@ -170,7 +172,7 @@ struct ReceivingAccountPicker: View {
 
     private func load() async {
         do {
-            accounts = try await model.service.paymentMethods().filter(\.canReceive)
+            accounts = try await (service ?? model.service).paymentMethods().filter(\.canReceive)
         } catch {
             self.error = AppModel.describe(error)
         }

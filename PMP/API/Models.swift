@@ -270,6 +270,8 @@ struct Payout: Codable, Hashable, Identifiable {
     var status: String              // AWAITING_ACCOUNT, PROCESSING, PAID, CANCELLED
     var createdAt: String
     var paidAt: String?
+    /// Kept by the platform on a marketplace provider's payout; they receive the amount less this.
+    var platformFee: Money?
 }
 
 /// One message in the person's inbox here.

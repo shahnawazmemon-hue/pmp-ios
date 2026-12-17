@@ -13,6 +13,7 @@ struct AccountView: View {
     @State private var payoutAccount: PaymentMethod?
     @State private var choosingPayoutAccount = false
     @State private var error: String?
+    @State private var becomingProvider = false
 
     var body: some View {
         NavigationStack {
@@ -49,6 +50,13 @@ struct AccountView: View {
                 } footer: {
                     Text("Deposit refunds and payments for your invoices go straight to this account.")
                 }
+                if model.provider == nil {
+                    Section {
+                        Button("Work as a repair provider") { becomingProvider = true }
+                    } footer: {
+                        Text("Licensed and insured? Get repair jobs near you from property managers on the platform.")
+                    }
+                }
                 Section {
                     Button("Sign out", role: .destructive) { model.signOut() }
                 }
@@ -59,6 +67,7 @@ struct AccountView: View {
             }
             .navigationTitle("Account")
             .task(id: model.organization?.orgId) { payoutAccount = try? await model.service.payoutAccount() }
+            .sheet(isPresented: $becomingProvider) { ProviderFormView(existing: nil) }
             .sheet(isPresented: $choosingPayoutAccount) {
                 ReceivingAccountPicker(title: "Payouts go to") { methodId in
                     do {

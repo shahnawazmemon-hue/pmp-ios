@@ -52,6 +52,13 @@ final class APIClient {
         self.unauthorized = unauthorized
     }
 
+    /** The same client for one organization's calls, leaving the shared one as it is. */
+    func scoped(to orgId: String) -> APIClient {
+        let copy = APIClient(baseURL: baseURL, urlSession: urlSession, token: token, unauthorized: unauthorized)
+        copy.orgId = orgId
+        return copy
+    }
+
     func get<T: Decodable>(_ path: String, query: [String: String?] = [:], sendOrg: Bool = true) async throws -> T {
         try await send("GET", path, query: query, body: Optional<Empty>.none, headers: [:], sendOrg: sendOrg)
     }
@@ -61,8 +68,8 @@ final class APIClient {
         try await send("POST", path, query: [:], body: body, headers: headers, sendOrg: sendOrg)
     }
 
-    func put<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
-        try await send("PUT", path, query: [:], body: body, headers: [:], sendOrg: true)
+    func put<T: Decodable, B: Encodable>(_ path: String, body: B, sendOrg: Bool = true) async throws -> T {
+        try await send("PUT", path, query: [:], body: body, headers: [:], sendOrg: sendOrg)
     }
 
     func delete(_ path: String) async throws {

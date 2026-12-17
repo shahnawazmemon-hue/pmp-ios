@@ -47,6 +47,9 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $selection) {
+            if model.phase == .signedIn && model.provider != nil {
+                Tab("Work", systemImage: "wrench.adjustable", value: AppTab.work) { ProviderWorkView() }
+            }
             if member {
                 if !model.vendors.isEmpty {
                     Tab("Jobs", systemImage: "hammer", value: AppTab.jobs) { JobsView() }
@@ -67,12 +70,17 @@ struct MainTabs: View {
         }
         .onAppear {
             if member { selection = model.vendors.isEmpty ? .home : .jobs }
+            if !member && model.provider != nil { selection = .work }
             if model.route != nil { follow() }
         }
         // Signed in from the Sign in tab: on to their home. Signed in from a home's Apply: stay there.
         .onChange(of: member) { _, now in
             if now && selection == .account { selection = .home }
             if !now && selection != .account { selection = .search }
+        }
+        // Just signed up as a provider, or signed in as one: their work
+        .onChange(of: model.provider?.id) { old, new in
+            if new != nil && (old == nil || !member) { selection = .work }
         }
         .onChange(of: model.vendors.isEmpty) { _, none in
             if model.route != nil { follow() } else if !none && selection == .home { selection = .jobs }
@@ -85,6 +93,10 @@ struct MainTabs: View {
     /// Jobs exist only for someone who works for a vendor, and only once that has loaded.
     private func follow() {
         guard let tab = model.route?.tab else { return }
-        if tab != .jobs || !model.vendors.isEmpty { selection = tab }
+        if tab == .jobs && model.vendors.isEmpty && model.provider != nil {
+            selection = .work   // a marketplace provider's job
+        } else if tab != .jobs || !model.vendors.isEmpty {
+            selection = tab
+        }
     }
 }

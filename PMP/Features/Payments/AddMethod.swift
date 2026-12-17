@@ -98,7 +98,11 @@ struct AddPaymentMethodButtons: View {
 struct SetUpPayoutsButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    /// Where the account goes: the organization the app works in, unless given (a provider's marketplace space).
+    var service: PMPService?
     let added: (PaymentMethod) async -> Void
+
+    private var api: PMPService { service ?? model.service }
 
     @State private var onboarding: WebPage?
     @State private var account: String?
@@ -126,7 +130,7 @@ struct SetUpPayoutsButton: View {
         error = nil
         do {
             let setup: MethodSetup = try await model.withRecentSignIn(authenticate: signInSheet) {
-                try await model.service.setupPaymentMethod(type: "ACH", receive: true)
+                try await api.setupPaymentMethod(type: "ACH", receive: true)
             }
             guard setup.provider == "stripe" else {
                 await save("fake_tok_bank")
@@ -156,7 +160,7 @@ struct SetUpPayoutsButton: View {
     private func save(_ token: String) async {
         do {
             let method: PaymentMethod = try await model.withRecentSignIn(authenticate: signInSheet) {
-                try await model.service.addPaymentMethod(type: "ACH", providerToken: token)
+                try await api.addPaymentMethod(type: "ACH", providerToken: token)
             }
             await added(method)
         } catch {

@@ -49,14 +49,28 @@ struct SignInView: View {
 
 struct NoOrganizationView: View {
     @Environment(AppModel.self) private var model
+    @State private var becomingProvider = false
 
     var body: some View {
         ContentUnavailableView {
-            Label("No home yet", systemImage: "house")
+            if model.provider != nil {
+                Label(model.provider?.businessName ?? "Your account", systemImage: "person.crop.circle")
+            } else {
+                Label("No home yet", systemImage: "house")
+            }
         } description: {
-            Text("You are signed in, but no property manager has added you yet. Open the invitation email from them on this phone, then try again. Meanwhile, Find a home shows homes for rent, and your applications.")
+            if model.provider != nil {
+                Text("You work as a repair provider: your jobs are under Work.")
+            } else {
+                Text("You are signed in, but no property manager has added you yet. Open the invitation email from them on this phone, then try again. Meanwhile, Find a home shows homes for rent, and your applications.")
+            }
         } actions: {
+            if model.provider == nil {
+                Button("Work as a repair provider") { becomingProvider = true }
+                    .buttonStyle(.borderedProminent)
+            }
             Button("Sign out") { model.signOut() }
         }
+        .sheet(isPresented: $becomingProvider) { ProviderFormView(existing: nil) }
     }
 }

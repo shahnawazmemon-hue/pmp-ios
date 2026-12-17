@@ -15,6 +15,8 @@ final class AppModel {
     private(set) var organization: Membership?
     /// The vendors this person signs in for here: when any, the app shows their jobs.
     private(set) var vendors: [Vendor] = []
+    /// Set once the person signs up as a marketplace provider: the app then shows their Work tab.
+    private(set) var provider: Provider?
     private(set) var profile = Profile()
     var signInError: String?
     /// A tapped notification (or inbox message) asks to show this; MainTabs picks its tab, and the
@@ -33,6 +35,9 @@ final class AppModel {
     @ObservationIgnored private var pushToken: String?
 
     var service: PMPService { PMPService(api: api) }
+
+    /// Calls in one organization (or the marketplace space), whatever the app is working in.
+    func service(in orgId: String) -> PMPService { PMPService(api: api.scoped(to: orgId)) }
 
     struct Profile: Equatable {
         var name: String?
@@ -122,6 +127,7 @@ final class AppModel {
         memberships = []
         organization = nil
         vendors = []
+        provider = nil
         api.orgId = nil
         route = nil
         setUnread(0)
@@ -144,6 +150,26 @@ final class AppModel {
         vendors = (try? await service.myVendors()) ?? []
     }
 
+    // ---- the marketplace ----
+
+    func loadProvider() async {
+        if let mine = try? await service.myProvider() { provider = mine }
+    }
+
+    func providerChanged(_ mine: Provider) {
+        let first = provider == nil
+        provider = mine
+        if first { Task { await registerPhone() } }   // job offers come by push
+    }
+
+    /**
+     A marketplace provider opening a job: its organization's calls carry that organization (they are not
+     a member, so the API lets them in there for their jobs only). Nil goes back to the person's own.
+     */
+    func workIn(_ orgId: String?) {
+        api.orgId = orgId ?? organization?.orgId
+    }
+
     private func enter() async {
         do {
             memberships = try await service.organizations()
@@ -151,6 +177,7 @@ final class AppModel {
             if let chosen = memberships.first(where: { $0.orgId == remembered }) ?? memberships.first {
                 choose(chosen)
             }
+            await loadProvider()
             phase = .signedIn
             refreshUnread()
             await enablePush()
@@ -190,7 +217,7 @@ final class AppModel {
 
     /// Tells the API this phone receives the person's pushes. Quietly gives up: the next launch tries again.
     private func registerPhone() async {
-        guard phase == .signedIn, organization != nil, let pushToken else { return }
+        guard phase == .signedIn, organization != nil || provider != nil, let pushToken else { return }
         try? await service.registerDevice(token: pushToken, environment: Push.environment,
                                           bundleId: Bundle.main.bundleIdentifier)
     }
@@ -199,11 +226,11 @@ final class AppModel {
     /// signing out forgets it at once; if that token has already run out, the next person to sign in on
     /// this phone takes the device over.
     private func forgetThisPhone() {
-        guard let pushToken, let access = tokens?.accessToken, let orgId = api.orgId else { return }
+        guard let pushToken, let access = tokens?.accessToken else { return }
         var request = URLRequest(url: api.url("/v1/me/devices/\(pushToken)", query: [:]))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
-        request.setValue(orgId, forHTTPHeaderField: "X-Org-Id")
+        if let orgId = api.orgId { request.setValue(orgId, forHTTPHeaderField: "X-Org-Id") }
         Task.detached { _ = try? await URLSession.shared.data(for: request) }
     }
 

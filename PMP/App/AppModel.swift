@@ -170,8 +170,17 @@ final class AppModel {
         api.orgId = orgId ?? organization?.orgId
     }
 
+    /// Joined an organization (a code, or one just started): it appears and becomes the one the app works in.
+    func joined(_ orgId: String) async {
+        guard let all = try? await service.organizations() else { return }
+        memberships = all
+        if let membership = all.first(where: { $0.orgId == orgId }) { choose(membership) }
+    }
+
     private func enter() async {
         do {
+            // A landlord who invited this person's verified email address has already connected them
+            _ = try? await service.joinInvited()
             memberships = try await service.organizations()
             let remembered = UserDefaults.standard.string(forKey: Self.orgKey)
             if let chosen = memberships.first(where: { $0.orgId == remembered }) ?? memberships.first {

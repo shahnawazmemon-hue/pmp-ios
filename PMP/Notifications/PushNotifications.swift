@@ -3,7 +3,7 @@ import UserNotifications
 
 /// The app's tabs, so a tapped notification can open the right one.
 enum AppTab: Hashable {
-    case jobs, home, repairs, search, inbox, account
+    case work, jobs, home, repairs, search, inbox, account
 }
 
 /// The one thing a notification is about, as the tab that shows it and what to open there.

@@ -1,0 +1,154 @@
+import Foundation
+
+/// A repair provider in the marketplace: works for any organization once the platform has verified them.
+struct Provider: Codable, Hashable {
+    var id: String
+    var businessName: String
+    var contactName: String?
+    var email: String?
+    var phone: String
+    var trades: [String]
+    var baseLatitude: Double
+    var baseLongitude: Double
+    var serviceRadiusKm: Double
+    var licenseNumber: String
+    var licenseRegion: String?
+    var licenseExpiresOn: String
+    var insuranceCarrier: String
+    var insurancePolicy: String
+    var insuranceExpiresOn: String
+    var status: String              // SUBMITTED, VERIFIED, REJECTED, SUSPENDED
+    var reviewNote: String?
+    var available: Bool
+    var rating: Decimal?
+    var ratingCount: Int?
+}
+
+/// What a provider tells the platform about themselves, signing up or changing it.
+struct ProviderForm: Hashable {
+    var businessName = ""
+    var contactName = ""
+    var email = ""
+    var phone = ""
+    var trades: Set<String> = []
+    var baseLatitude: Double?
+    var baseLongitude: Double?
+    var serviceRadiusKm: Double = 25
+    var licenseNumber = ""
+    var licenseRegion = ""
+    var licenseExpiresOn = ""
+    var insuranceCarrier = ""
+    var insurancePolicy = ""
+    var insuranceExpiresOn = ""
+
+    init() {}
+
+    init(_ p: Provider) {
+        businessName = p.businessName
+        contactName = p.contactName ?? ""
+        email = p.email ?? ""
+        phone = p.phone
+        trades = Set(p.trades)
+        baseLatitude = p.baseLatitude
+        baseLongitude = p.baseLongitude
+        serviceRadiusKm = p.serviceRadiusKm
+        licenseNumber = p.licenseNumber
+        licenseRegion = p.licenseRegion ?? ""
+        licenseExpiresOn = p.licenseExpiresOn
+        insuranceCarrier = p.insuranceCarrier
+        insurancePolicy = p.insurancePolicy
+        insuranceExpiresOn = p.insuranceExpiresOn
+    }
+
+    /// What is still missing, in the order the form asks for it; nil when it can be sent.
+    var missing: String? {
+        if businessName.trimmed.isEmpty { return "your business name" }
+        if phone.trimmed.isEmpty { return "a phone number" }
+        if trades.isEmpty { return "at least one trade" }
+        if baseLatitude == nil || baseLongitude == nil { return "where you work from" }
+        if licenseNumber.trimmed.isEmpty || licenseExpiresOn.isEmpty { return "your licence number and expiry" }
+        if insuranceCarrier.trimmed.isEmpty || insurancePolicy.trimmed.isEmpty || insuranceExpiresOn.isEmpty {
+            return "your insurer, policy number and expiry"
+        }
+        return nil
+    }
+
+    /// The body the API takes: blank optional fields left out, trades in a stable order.
+    struct Body: Encodable {
+        let businessName: String
+        let contactName: String?
+        let email: String?
+        let phone: String
+        let trades: [String]
+        let baseLatitude: Double
+        let baseLongitude: Double
+        let serviceRadiusKm: Double
+        let licenseNumber: String
+        let licenseRegion: String?
+        let licenseExpiresOn: String
+        let insuranceCarrier: String
+        let insurancePolicy: String
+        let insuranceExpiresOn: String
+    }
+
+    var body: Body {
+        Body(businessName: businessName.trimmed, contactName: contactName.trimmed.nilIfEmpty,
+             email: email.trimmed.nilIfEmpty, phone: phone.trimmed, trades: trades.sorted(),
+             baseLatitude: baseLatitude ?? 0, baseLongitude: baseLongitude ?? 0, serviceRadiusKm: serviceRadiusKm,
+             licenseNumber: licenseNumber.trimmed, licenseRegion: licenseRegion.trimmed.nilIfEmpty,
+             licenseExpiresOn: licenseExpiresOn, insuranceCarrier: insuranceCarrier.trimmed,
+             insurancePolicy: insurancePolicy.trimmed, insuranceExpiresOn: insuranceExpiresOn)
+    }
+}
+
+/// One of a provider's jobs, with the organization it is for (sent as X-Org-Id to act on it).
+struct ProviderJob: Codable, Hashable, Identifiable {
+    var orgId: String
+    var workOrder: WorkOrder
+    var id: String { workOrder.id }
+}
+
+/// Every trade a provider can offer, in a provider's words.
+enum ProviderTrade: String, CaseIterable, Identifiable {
+    case PLUMBING, ELECTRICAL, HVAC, APPLIANCE, CARPENTRY, PAINTING, ROOFING, PEST_CONTROL, LOCKSMITH,
+         CLEANING, LANDSCAPING, GENERAL
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .HVAC: "Heating and cooling (HVAC)"
+        case .PEST_CONTROL: "Pest control"
+        case .GENERAL: "General handyman"
+        default: Format.label(rawValue)
+        }
+    }
+}
+
+extension PMPService {
+    /// Nil until the person signs up as a provider.
+    func myProvider() async throws -> Provider? {
+        do {
+            return try await api.get("/v1/marketplace/me", sendOrg: false) as Provider
+        } catch let error as APIError where error.status == 404 {
+            return nil
+        }
+    }
+
+    func signUpProvider(_ form: ProviderForm) async throws -> Provider {
+        try await api.post("/v1/marketplace/me", body: form.body, sendOrg: false)
+    }
+
+    func updateProvider(_ form: ProviderForm) async throws -> Provider {
+        try await api.put("/v1/marketplace/me", body: form.body, sendOrg: false)
+    }
+
+    func setOnline(_ online: Bool) async throws -> Provider {
+        struct Body: Encodable { let available: Bool }
+        return try await api.put("/v1/marketplace/me/availability", body: Body(available: online), sendOrg: false)
+    }
+
+    /// Jobs from every organization the provider works for, newest first.
+    func marketplaceJobs() async throws -> [ProviderJob] {
+        try await api.get("/v1/marketplace/me/work-orders", sendOrg: false)
+    }
+}

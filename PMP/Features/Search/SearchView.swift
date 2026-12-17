@@ -36,6 +36,7 @@ struct SearchView: View {
                     }
                 }
             }
+            .background(Theme.background)
             .navigationTitle("Find a home")
             .searchable(text: $filters.text, prompt: "City, street or ZIP")
             .onSubmit(of: .search) { Task { await load() } }
@@ -70,12 +71,13 @@ struct SearchView: View {
                 ForEach(items) { listing in
                     Annotation(listing.title, coordinate: listing.coordinate, anchor: .bottom) {
                         Text(listing.pinRent)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8)
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                            .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(selected == listing.id ? Color.accentColor : Color(.systemBackground), in: Capsule())
+                            .background(selected == listing.id ? Theme.accent : Theme.card, in: RoundedRectangle(cornerRadius: 6))
                             .foregroundStyle(selected == listing.id ? Color.white : Color.primary)
-                            .overlay(Capsule().stroke(.secondary.opacity(0.4)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary.opacity(0.3)))
                             .shadow(radius: 1)
                     }
                     .tag(listing.id)
@@ -151,7 +153,7 @@ struct ListingRow: View {
     let listing: Listing
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Group {
                 if let url = listing.cover?.thumbUrl {
                     AsyncImage(url: url) { image in
@@ -160,21 +162,24 @@ struct ListingRow: View {
                         Color.secondary.opacity(0.15)
                     }
                 } else {
-                    Image(systemName: "house").font(.title2).foregroundStyle(.secondary)
+                    Image(systemName: "photo").font(.title3).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.secondary.opacity(0.12))
                 }
             }
-            .frame(width: 96, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(width: 112, height: 88)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(listing.rent).font(.headline)
+                    Text(listing.rent).font(.headline).monospacedDigit()
                     Text("/month").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(listing.facts).font(.subheadline)
                 Text("\(listing.title), \(listing.city)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let amenity = listing.amenities.first {
+                    PillTag(text: Format.label(amenity)).padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }

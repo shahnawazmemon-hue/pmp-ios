@@ -50,6 +50,7 @@ struct JobView: View {
                         .foregroundStyle(.secondary)
                     Button("Directions", systemImage: "map") { openMaps(job) }
                 }
+                VendorVisitSection(workOrderId: job.workOrder.id, status: job.workOrder.status)
                 if let quote = job.workOrder.quote {
                     Section("Quote") { Text(Format.money(quote)) }
                 }

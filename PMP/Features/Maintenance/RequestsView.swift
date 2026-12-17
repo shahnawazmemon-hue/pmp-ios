@@ -282,6 +282,10 @@ struct RequestDetailView: View {
                     Text(request.decisionNote ?? "Your property manager didn't give a reason. Ask them in Messages.")
                 }
             }
+            // Once a provider has the job: the visit, the provider on the way, messages
+            if let active = orders.first(where: { ["ACCEPTED", "IN_PROGRESS", "COMPLETED"].contains($0.status) }) {
+                FollowRepairSection(workOrderId: active.id)
+            }
             AssessmentSection(requestId: request.id, revision: photoRevision)
             Section("Photos") {
                 RequestPhotos(requestId: request.id, revision: photoRevision)
@@ -295,6 +299,7 @@ struct RequestDetailView: View {
                     RateJob(workOrderId: order.id)
                 }
             }
+            TimelineSection(requestId: request.id, revision: photoRevision)
             if let error {
                 Section { Text(error).foregroundStyle(.red) }
             }

@@ -282,3 +282,20 @@ struct MethodSetup: Codable, Hashable {
     var url: String?                // payout onboarding page
     var account: String?            // what to add once back from it
 }
+
+
+/// What the assistant made of a repair request's photos and words. A suggestion for the manager; the
+/// tenant sees the summary, safety warnings and advice (never the cost).
+struct Assessment: Codable, Hashable {
+    var requestId: String
+    var status: String              // PENDING, DONE, FAILED, OFF
+    var trade: String?
+    var urgency: String?
+    var summary: String?
+    var likelyCause: String?
+    var safety: [String]
+    var tenantAdvice: String?
+    var confidence: String?
+    var mediaCount: Int
+    var error: String?
+}

@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the person reported, newest first, and a way to report something new.
 struct RequestsView: View {
@@ -96,11 +97,14 @@ struct ReportView: View {
     @State private var details = ""
     @State private var picked: [PhotosPickerItem] = []
     @State private var photos: [Data] = []
+    @State private var video: VideoClip?
+    @State private var preparing = false
     @State private var busy = false
     @State private var error: String?
     /// Set once the problem is reported: a photo that then fails is retried, not the report
     @State private var reported: ServiceRequest?
     @State private var photosSent = 0
+    @State private var videoSent = false
 
     var body: some View {
         NavigationStack {
@@ -122,17 +126,23 @@ struct ReportView: View {
                 }
                 Section {
                     PickedPhotos(photos: $photos)
-                    let pickerTitle = photos.isEmpty ? "Add photos" : "Change photos"
-                    PhotosPicker(selection: $picked, maxSelectionCount: 6, matching: .images) {
-                        Label(pickerTitle, systemImage: "photo.on.rectangle")
+                    if let video {
+                        PickedVideo(clip: video) { self.video = nil }
+                    }
+                    if preparing {
+                        HStack { ProgressView(); Text("Getting your photos ready…").foregroundStyle(.secondary) }
+                    }
+                    let pickerTitle = hasMedia ? "Change photos or video" : "Add photos or a video"
+                    PhotosPicker(selection: $picked, maxSelectionCount: 6, matching: .any(of: [.images, .videos])) {
+                        Label(pickerTitle, systemImage: "camera")
                     }
                 } header: {
-                    Text("Photos")
+                    Text("Photos or a video (required)")
                 } footer: {
-                    Text("A photo helps the vendor bring the right parts. Location and camera details are removed before sending.")
+                    Text("Show the problem up close and the area around it. A video of up to a minute helps with leaks and noises. Location and camera details are removed from photos before sending.")
                 }
                 .onChange(of: picked) { _, items in
-                    Task { photos = await PhotoPrep.load(items) }
+                    Task { await prepare(items) }
                 }
                 Section {
                     Picker("How soon", selection: $urgency) {
@@ -157,11 +167,38 @@ struct ReportView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(reported == nil ? "Send" : "Retry photos") { Task { await send() } }
-                        .disabled(busy || leaseId == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(busy || preparing || !hasMedia || leaseId == nil
+                                  || title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .task { await loadLeases() }
         }
+    }
+
+    private var hasMedia: Bool { !photos.isEmpty || video != nil }
+
+    /// Photos become plain JPEGs; a video stays a file, with a few frames taken from it. One video at most.
+    private func prepare(_ items: [PhotosPickerItem]) async {
+        preparing = true
+        defer { preparing = false }
+        var images: [PhotosPickerItem] = []
+        var clip: VideoClip?
+        for item in items {
+            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+                guard clip == nil, let movie = try? await item.loadTransferable(type: PickedMovie.self) else { continue }
+                clip = await VideoClip.prepare(movie.url)
+            } else {
+                images.append(item)
+            }
+        }
+        if let clip, clip.seconds > VideoClip.maxSeconds {
+            error = "That video is \(Int(clip.seconds)) seconds long; please trim it to a minute or less."
+            video = nil
+        } else {
+            video = clip
+            if clip != nil || !images.isEmpty { error = nil }
+        }
+        photos = await PhotoPrep.load(images)
     }
 
     private func loadLeases() async {
@@ -188,16 +225,28 @@ struct ReportView: View {
                                                          description: details.trimmingCharacters(in: .whitespacesAndNewlines))
                 reported = request
             }
-            while photosSent < photos.count {
-                _ = try await model.service.addPhoto(photos[photosSent], toRequest: request.id,
+            // The video's frames go as photos: the assistant and the manager read pictures
+            let all = photos + (video?.frames ?? [])
+            while photosSent < all.count {
+                _ = try await model.service.addPhoto(all[photosSent], toRequest: request.id,
                                                      name: PhotoPrep.fileName(photosSent))
                 photosSent += 1
             }
+            if let video, !videoSent {
+                _ = try await model.service.addFile(video.url, toRequest: request.id, kind: "VIDEO",
+                                                    contentType: video.contentType, name: video.fileName)
+                videoSent = true
+                try? FileManager.default.removeItem(at: video.url)
+            }
+            // The assistant reads them once they pass the virus check; the request page shows what it found
+            let service = model.service
+            let id = request.id
+            Task { _ = try? await service.assessWhenReady(id) }
             dismiss()
         } catch {
             self.error = reported == nil
                 ? AppModel.describe(error)
-                : "Your problem was reported, but \(photos.count - photosSent) photo(s) did not send: \(AppModel.describe(error))"
+                : "Your problem was reported, but some pictures did not send: \(AppModel.describe(error))"
         }
     }
 }
@@ -226,6 +275,7 @@ struct RequestDetailView: View {
                     Text(RequestsView.progress(request)).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            AssessmentSection(requestId: request.id, revision: photoRevision)
             Section("Photos") {
                 RequestPhotos(requestId: request.id, revision: photoRevision)
                 if request.status != "COMPLETED" && request.status != "CANCELLED" {

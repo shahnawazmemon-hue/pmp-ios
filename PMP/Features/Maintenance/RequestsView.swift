@@ -27,7 +27,7 @@ struct RequestsView: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(request.title).font(.headline)
                                 Spacer()
-                                StatusBadge(status: request.status)
+                                StatusBadge(status: request.shownStatus)
                             }
                             Text("\(ProblemKind(rawValue: request.category)?.title ?? Format.label(request.category)) · \(Format.label(request.urgency))")
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -67,7 +67,9 @@ struct RequestsView: View {
     }
 
     static func progress(_ request: ServiceRequest) -> String {
-        switch request.status {
+        switch request.shownStatus {
+        case "WAITING_FOR_APPROVAL": "Reported \(Format.dateTime(request.createdAt)). Your property manager is reviewing it."
+        case "TURNED_DOWN": "Your property manager turned this down."
         case "OPEN": "Reported \(Format.dateTime(request.createdAt)). A vendor will be sent by \(Format.dateTime(request.dispatchDueAt))."
         case "ASSIGNED": "A vendor is on it."
         case "COMPLETED": "Fixed."
@@ -267,12 +269,17 @@ struct RequestDetailView: View {
                     HStack {
                         Text(request.title).font(.title3.bold())
                         Spacer()
-                        StatusBadge(status: request.status)
+                        StatusBadge(status: request.shownStatus)
                     }
                     Text("\(ProblemKind(rawValue: request.category)?.title ?? Format.label(request.category)) · \(Format.label(request.urgency))")
                         .foregroundStyle(.secondary)
                     if let description = request.description, !description.isEmpty { Text(description) }
                     Text(RequestsView.progress(request)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if request.shownStatus == "TURNED_DOWN" {
+                Section("Why it was turned down") {
+                    Text(request.decisionNote ?? "Your property manager didn't give a reason. Ask them in Messages.")
                 }
             }
             AssessmentSection(requestId: request.id, revision: photoRevision)

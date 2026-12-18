@@ -167,6 +167,23 @@ struct APITests {
 
     // ---- photos and ratings ----
 
+    @Test func earningsComeFromTheMarketplaceForTheYear() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { _ in
+            (200, Data(#"""
+            [{"year":2026,"currency":"USD","jobsPaid":2,"invoiced":400.00,"fees":40.00,"received":360.00,
+              "jobsWaiting":1,"waiting":90.00}]
+            """#.utf8))
+        }
+        let year = try await PMPService(api: client()).marketplaceEarnings(year: 2026)
+        #expect(year.first?.received == Decimal(string: "360"))
+        #expect(year.first?.jobsWaiting == 1)
+        let request = try #require(StubProtocol.requests.first)
+        #expect(request.url?.path() == "/v1/marketplace/me/earnings")
+        #expect(request.url?.query()?.contains("year=2026") == true)
+        #expect(request.value(forHTTPHeaderField: "X-Org-Id") == nil)
+    }
+
     @Test func aCertificateGoesToTheMarketplaceWithoutAnOrganization() async throws {
         StubProtocol.requests = []
         StubProtocol.handler = { request in
@@ -321,6 +338,9 @@ struct APITests {
         #expect(Push.route(for: "/work-orders/7f3a") == .job("7f3a"))
         #expect(Push.route(for: "/service-requests/1b2c") == .request("1b2c"))
         #expect(Push.route(for: "/leases/9d/balance") == .lease("9d"))
+        #expect(Push.route(for: "/marketplace/me") == .marketplace)
+        #expect(Push.tab(for: "/marketplace/me") == .jobs)
+        #expect(Push.route(for: "/marketplace/providers") == nil)
         #expect(Push.route(for: "/leases/9d/charges") == .lease("9d"))
         #expect(Push.route(for: "/leases") == nil)
         #expect(Push.route(for: "/reports/rent-roll") == nil)

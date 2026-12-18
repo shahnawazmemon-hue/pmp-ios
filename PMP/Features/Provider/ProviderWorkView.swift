@@ -8,6 +8,7 @@ struct ProviderWorkView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var jobs: Loadable<[ProviderJob]> = .loading
     @State private var payouts: [ProviderPayout] = []
+    @State private var earnings: [ProviderEarnings] = []
     @State private var payoutAccount: PaymentMethod?
     @State private var choosingAccount = false
     @State private var collecting: ProviderPayout?
@@ -47,6 +48,15 @@ struct ProviderWorkView: View {
                             Text("Payout account")
                         } footer: {
                             Text("Payments from every property manager go here. The platform keeps its fee (10% of each invoice).")
+                        }
+                    }
+                    if !earnings.isEmpty {
+                        Section {
+                            ForEach(earnings, id: \.currency) { EarningsRows(year: $0) }
+                        } header: {
+                            Text("This year")
+                        } footer: {
+                            Text("Invoices paid, less the platform's 10% fee. On the way: approved, not yet in your bank.")
                         }
                     }
                     if !payouts.isEmpty {
@@ -107,6 +117,12 @@ struct ProviderWorkView: View {
         .task { await load() }
         // A notification about a job: open it, in its organization
         .onChange(of: model.route, initial: true) { _, route in
+            if route == .marketplace {   // the platform reviewed the account: show where it stands now
+                model.route = nil
+                path = []
+                Task { await load() }
+                return
+            }
             guard case .job(let id)? = route else { return }
             Task {
                 await load()
@@ -126,6 +142,7 @@ struct ProviderWorkView: View {
     private func load() async {
         await model.loadProvider()
         payouts = (try? await model.service.marketplacePayouts()) ?? []
+        earnings = (try? await model.service.marketplaceEarnings()) ?? []
         if model.provider != nil {
             payoutAccount = try? await model.service(in: Marketplace.space).payoutAccount()
         }
@@ -215,6 +232,22 @@ private struct ProviderJobRow: View {
 }
 
 /// One payout: the invoice, the platform's fee, and what reaches the provider.
+private struct EarningsRows: View {
+    let year: ProviderEarnings
+
+    var body: some View {
+        LabeledContent("Invoiced (\(year.jobsPaid) \(year.jobsPaid == 1 ? "job" : "jobs"))",
+                       value: Format.money(Money(amount: year.invoiced, currency: year.currency)))
+        LabeledContent("Platform fees", value: "−" + Format.money(Money(amount: year.fees, currency: year.currency)))
+        LabeledContent("Received") {
+            Text(Format.money(Money(amount: year.received, currency: year.currency))).bold()
+        }
+        if year.jobsWaiting > 0 {
+            LabeledContent("On the way (\(year.jobsWaiting))", value: Format.money(Money(amount: year.waiting, currency: year.currency)))
+        }
+    }
+}
+
 private struct PayoutRow: View {
     let item: ProviderPayout
     let collect: () -> Void

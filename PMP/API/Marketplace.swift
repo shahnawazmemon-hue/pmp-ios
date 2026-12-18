@@ -208,3 +208,21 @@ extension PMPService {
                                   body: APIClient.Empty(), sendOrg: false)
     }
 }
+
+/// A provider's year through the marketplace, in one currency. {@code fees + received = invoiced}.
+struct ProviderEarnings: Codable, Hashable {
+    var year: Int
+    var currency: String
+    var jobsPaid: Int
+    var invoiced: Decimal
+    var fees: Decimal
+    var received: Decimal
+    var jobsWaiting: Int
+    var waiting: Decimal
+}
+
+extension PMPService {
+    func marketplaceEarnings(year: Int? = nil) async throws -> [ProviderEarnings] {
+        try await api.get("/v1/marketplace/me/earnings", query: ["year": year.map(String.init)], sendOrg: false)
+    }
+}

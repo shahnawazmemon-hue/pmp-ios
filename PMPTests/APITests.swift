@@ -167,6 +167,33 @@ struct APITests {
 
     // ---- photos and ratings ----
 
+    @Test func aCertificateGoesToTheMarketplaceWithoutAnOrganization() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { request in
+            switch (request.httpMethod ?? "", request.url?.path() ?? "") {
+            case ("POST", "/v1/marketplace/me/certificates/uploads"):
+                return (201, Data(#"""
+                {"documentId":"c1","uploadUrl":"https://files.test/pmp-documents/m/c1?X-Amz-Signature=abc",
+                 "headers":{"Content-Type":"application/pdf"},"expiresAt":"2027-03-01T17:30:00Z"}
+                """#.utf8))
+            case ("PUT", _):
+                return (200, Data())
+            default:
+                return (200, Data(#"""
+                {"documentId":"c1","kind":"LICENSE","fileName":"licence.pdf","contentType":"application/pdf",
+                 "status":"PROCESSING","addedAt":"2027-03-01T17:00:00Z"}
+                """#.utf8))
+            }
+        }
+        let cert = try await PMPService(api: client()).uploadCertificate(Data([1, 2, 3]), kind: "LICENSE",
+                                                                         contentType: "application/pdf", name: "licence.pdf")
+        #expect(cert.kind == "LICENSE")
+        let seen = StubProtocol.requests
+        #expect(seen.map { $0.httpMethod ?? "" } == ["POST", "PUT", "POST"])
+        #expect(seen[0].value(forHTTPHeaderField: "X-Org-Id") == nil)
+        #expect(seen[2].url?.path() == "/v1/marketplace/me/certificates/c1/complete")
+    }
+
     @Test func aPhotoGoesStraightToStorageWithoutTheToken() async throws {
         StubProtocol.requests = []
         StubProtocol.handler = { request in

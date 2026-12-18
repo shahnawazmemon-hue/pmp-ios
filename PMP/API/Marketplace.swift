@@ -175,3 +175,36 @@ extension PMPService {
         try await api.get("/v1/marketplace/me/work-orders", sendOrg: false)
     }
 }
+
+/// A licence or insurance certificate the provider uploaded for the platform's review.
+struct ProviderCertificate: Codable, Hashable, Identifiable {
+    var documentId: String
+    var kind: String        // LICENSE or INSURANCE
+    var fileName: String
+    var contentType: String
+    var status: String      // PROCESSING while checked for malware, then AVAILABLE or REJECTED
+    var addedAt: String
+    var id: String { documentId }
+}
+
+extension PMPService {
+    /// Only the provider and the platform's reviewers can see these.
+    func myCertificates() async throws -> [ProviderCertificate] {
+        try await api.get("/v1/marketplace/me/certificates", sendOrg: false)
+    }
+
+    /// A PDF or photo of a licence (LICENSE) or insurance certificate (INSURANCE): signed upload, straight to storage, checked.
+    func uploadCertificate(_ data: Data, kind: String, contentType: String, name: String) async throws -> ProviderCertificate {
+        struct Body: Encodable {
+            let kind: String
+            let fileName: String
+            let contentType: String
+            let sizeBytes: Int
+        }
+        let ticket: UploadTicket = try await api.post("/v1/marketplace/me/certificates/uploads", body: Body(
+            kind: kind, fileName: name, contentType: contentType, sizeBytes: data.count), sendOrg: false)
+        try await api.upload(data, to: ticket.uploadUrl, headers: ticket.headers)
+        return try await api.post("/v1/marketplace/me/certificates/\(ticket.documentId)/complete",
+                                  body: APIClient.Empty(), sendOrg: false)
+    }
+}

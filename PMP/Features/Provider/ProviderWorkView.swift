@@ -22,6 +22,7 @@ struct ProviderWorkView: View {
                 if let provider = model.provider {
                     Section { StatusCard(provider: provider, switching: switching, toggle: setOnline) }
                     if let error { Section { Text(error).foregroundStyle(.red) } }
+                    if provider.status != "VERIFIED" { CertificatesSection() }
                 }
                 switch jobs {
                 case .loading:
@@ -55,6 +56,7 @@ struct ProviderWorkView: View {
                             }
                         }
                     }
+                    if model.provider?.status == "VERIFIED" { CertificatesSection() }
                     let done = all.filter { !["OFFERED", "ACCEPTED", "IN_PROGRESS"].contains($0.workOrder.status) }
                     if !done.isEmpty {
                         Section("Earlier") {

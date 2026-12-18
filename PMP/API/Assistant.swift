@@ -52,3 +52,31 @@ extension PMPService {
         return try await api.post("/v1/assistant/read-invoice", body: Read(documentId: doc.id, currency: nil))
     }
 }
+
+/// An answer about the tenant's home, from their lease: `quotes` are the lease's own words.
+struct HomeAnswer: Codable, Hashable {
+    var answer: String
+    var quotes: [String]
+    var fromLease: Bool
+    var leaseAttached: Bool
+    var suggest: String          // NONE, ASK_MANAGER, REPORT_REPAIR
+    var model: String
+}
+
+extension PMPService {
+    /// `history`: the conversation so far, oldest first (the server uses the last few turns).
+    func askAboutHome(leaseId: String, question: String, history: [(fromTenant: Bool, text: String)]) async throws -> HomeAnswer {
+        struct Turn: Encodable { let fromTenant: Bool; let text: String }
+        struct Ask: Encodable { let leaseId: String; let question: String; let history: [Turn] }
+        return try await api.post("/v1/assistant/ask-lease", body: Ask(
+            leaseId: leaseId, question: question,
+            history: history.suffix(6).map { Turn(fromTenant: $0.fromTenant, text: String($0.text.prefix(1500))) }))
+    }
+
+    /// The signed lease the manager attached (not one a tenant uploaded), newest first.
+    func signedLease(leaseId: String, parties: Set<String>) async throws -> Document? {
+        let all: [Document] = try await api.get("/v1/documents", query: ["ownerType": "LEASE", "ownerId": leaseId])
+        return all.filter { $0.kind == "LEASE_AGREEMENT" && $0.status == "AVAILABLE" && !parties.contains($0.uploadedBy ?? "") }
+            .max { $0.createdAt < $1.createdAt }
+    }
+}

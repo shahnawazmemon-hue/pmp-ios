@@ -183,7 +183,7 @@ struct ProviderCertificate: Codable, Hashable, Identifiable {
     var fileName: String
     var contentType: String
     var status: String      // PROCESSING while checked for malware, then AVAILABLE or REJECTED
-    var addedAt: Date
+    var addedAt: String
     var id: String { documentId }
 }
 

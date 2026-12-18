@@ -14,6 +14,7 @@ struct LeaseView: View {
     @State private var payments: [Payment] = []
     @State private var error: String?
     @State private var paying = false
+    @State private var assistant = false
 
     var body: some View {
         List {
@@ -80,6 +81,13 @@ struct LeaseView: View {
                     LabeledContent("Moving out", value: Format.day(moveOut))
                 }
                 LabeledContent("Status") { StatusBadge(status: lease.status) }
+                if assistant && lease.status != "DRAFT" {
+                    NavigationLink {
+                        AskHomeView(lease: lease)
+                    } label: {
+                        Label("Ask about your home", systemImage: "questionmark.bubble")
+                    }
+                }
             }
 
             let open = charges.filter { $0.status == "OPEN" || $0.status == "PARTIALLY_PAID" }
@@ -107,7 +115,10 @@ struct LeaseView: View {
         .navigationTitle(home?.street ?? "Your home")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task { await load() }
+        .task {
+            await load()
+            assistant = await model.service.assistantEnabled()
+        }
         .sheet(isPresented: $paying, onDismiss: { Task { await load() } }) {
             PayView(lease: lease, suggested: balance?.amountDue.amount ?? lease.monthlyRent.amount)
         }

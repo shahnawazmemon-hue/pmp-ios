@@ -212,6 +212,8 @@ struct Document: Codable, Hashable, Identifiable {
     var sizeBytes: Int
     var status: String              // PENDING_UPLOAD, PROCESSING (being scanned), AVAILABLE, REJECTED, EXPIRED
     var createdAt: String
+    /// Who uploaded it (their subject); a lease's own tenants' uploads are not the signed lease
+    var uploadedBy: String?
     /// Copies of a photo: "thumb" (480 px) and "display" (1600 px), upright and without metadata
     var renditions: [String]?
 

@@ -167,6 +167,38 @@ struct APITests {
 
     // ---- photos and ratings ----
 
+    @Test func theHomePageDecodesEverySectionAndAskWithoutAnOrganizationWhenThereIsNone() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { _ in
+            (200, Data(#"""
+            {"organization":{"id":"o1","name":"Lakeview","role":"MANAGER"},"roles":["STAFF","TENANT","PROVIDER"],
+             "staff":{"canApprove":true,"units":12,"occupied":10,"onNotice":1,"vacant":1,"occupancyPercent":91.67,
+               "monthlyRent":{"USD":18000.00},"owed":{"USD":1500.00},"leasesOwing":1,"openRepairs":3,"emergencies":1,
+               "repairsAwaiting":1,"repairsToApprove":[{"kind":"REPAIR","id":"r1","title":"Leak","detail":"12 Home St, Chicago",
+               "date":"2026-12-17","status":"EMERGENCY"}],"billsAwaiting":0,"billsToApprove":[],"leasesEnding":2,
+               "endingSoon":[],"warnings":0,"topWarnings":[]},
+             "tenant":{"homes":[{"leaseId":"l1","unit":"1A","owed":{"amount":1500.00,"currency":"USD"},"autopay":true,
+               "nextCharge":{"kind":"CHARGE","id":"c1","title":"RENT","amount":{"amount":1500.00,"currency":"USD"},
+               "date":"2027-01-01","status":"DUE"},"leaseEnds":"2027-06-30"}],"openRequests":[]},
+             "provider":{"id":"p1","businessName":"Northern Pipes","status":"VERIFIED","available":true,"offered":2,
+               "activeJobs":[],"jobsDoneThisYear":9,"receivedThisYear":{"USD":1800.00},"feesThisYear":{"USD":200.00},
+               "onTheWay":{},"licenceExpires":"2030-12-31"},
+             "unavailable":[]}
+            """#.utf8))
+        }
+        let home = try await PMPService(api: client()).home(inOrganization: false)
+        #expect(home.roles == ["STAFF", "TENANT", "PROVIDER"])
+        #expect(home.staff?.repairsToApprove.first?.status == "EMERGENCY")
+        #expect(home.staff?.owed["USD"] == Decimal(string: "1500"))
+        #expect(home.tenant?.homes.first?.nextCharge?.amount?.amount == Decimal(string: "1500"))
+        #expect(home.provider?.receivedThisYear["USD"] == Decimal(string: "1800"))
+        #expect(home.owner == nil)
+        let request = try #require(StubProtocol.requests.first)
+        #expect(request.url?.path() == "/v1/home")
+        #expect(request.value(forHTTPHeaderField: "X-Org-Id") == nil)
+        #expect(Format.money(byCurrency: [:]) == "None")
+    }
+
     @Test func earningsComeFromTheMarketplaceForTheYear() async throws {
         StubProtocol.requests = []
         StubProtocol.handler = { _ in

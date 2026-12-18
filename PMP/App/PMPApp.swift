@@ -36,8 +36,9 @@ struct RootView: View {
     }
 }
 
-/// Anyone can find a home. Tenants also see their home and repairs; someone who signs in for a vendor
-/// also sees their jobs (first, when they have no home here). Signed out, the last tab signs in.
+/// Anyone can find a home. Signed in, Today comes first: a dashboard for whoever they are (manager, owner,
+/// tenant, vendor, provider, reviewer, applicant). Tenants also see their home and repairs; someone who
+/// signs in for a vendor their jobs; a provider their work. Signed out, the last tab signs in.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -47,6 +48,9 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $selection) {
+            if model.phase == .signedIn {
+                Tab("Today", systemImage: "square.grid.2x2", value: AppTab.today) { TodayView { selection = $0 } }
+            }
             if model.phase == .signedIn && model.provider != nil {
                 Tab("Work", systemImage: "wrench.adjustable", value: AppTab.work) { ProviderWorkView() }
             }
@@ -68,22 +72,25 @@ struct MainTabs: View {
                 Tab("Sign in", systemImage: "person.crop.circle", value: AppTab.account) { SignInView() }
             }
         }
+        // Signed in: their day first, whoever they are
         .onAppear {
-            if member { selection = model.vendors.isEmpty ? .home : .jobs }
-            if !member && model.provider != nil { selection = .work }
+            if model.phase == .signedIn { selection = .today }
             if model.route != nil { follow() }
         }
-        // Signed in from the Sign in tab: on to their home. Signed in from a home's Apply: stay there.
+        // Signed in from the Sign in tab: on to their day. Signed in from a home's Apply: stay there.
+        .onChange(of: model.phase) { _, phase in
+            if phase == .signedIn && selection == .account { selection = .today }
+            if phase == .signedOut { selection = .search }
+        }
         .onChange(of: member) { _, now in
-            if now && selection == .account { selection = .home }
-            if !now && selection != .account { selection = .search }
+            if !now && model.phase != .signedIn && selection != .account { selection = .search }
         }
-        // Just signed up as a provider, or signed in as one: their work
+        // Just signed up as a provider: their work
         .onChange(of: model.provider?.id) { old, new in
-            if new != nil && (old == nil || !member) { selection = .work }
+            if new != nil && old == nil && selection == .account { selection = .work }
         }
-        .onChange(of: model.vendors.isEmpty) { _, none in
-            if model.route != nil { follow() } else if !none && selection == .home { selection = .jobs }
+        .onChange(of: model.vendors.isEmpty) { _, _ in
+            if model.route != nil { follow() }
         }
         // A tapped notification or inbox message: its tab; the screen there opens the thing itself
         .onChange(of: model.route, initial: true) { _, _ in follow() }

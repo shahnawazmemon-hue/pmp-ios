@@ -78,7 +78,7 @@ struct JobView: View {
         }
         .sheet(isPresented: $completing) {
             CompleteSheet(currency: job.value?.workOrder.quote?.currency ?? "USD",
-                          read: invoiceReader) { notes, invoice, currency in
+                          read: invoiceReader, addPhoto: finishedPhotoAdder) { notes, invoice, currency in
                 await run { try await model.service.complete(workOrderId, notes: notes, invoice: invoice, currency: currency) }
             }
         }
@@ -113,6 +113,15 @@ struct JobView: View {
     }
 
     /// Reads an invoice onto this job; nil when there is no assistant.
+    /// Adds a photo of the finished work to the request, where the manager and the tenant see it.
+    private var finishedPhotoAdder: ((Data) async throws -> Void)? {
+        guard let requestId = job.value?.request.id else { return nil }
+        let service = model.service
+        return { jpeg in
+            _ = try await service.addPhoto(jpeg, toRequest: requestId, name: "finished-\(Int(Date().timeIntervalSince1970)).jpg")
+        }
+    }
+
     private var invoiceReader: ((Data, String, String) async throws -> InvoiceDraft)? {
         guard assistant else { return nil }
         let service = model.service
@@ -218,10 +227,16 @@ private struct CompleteSheet: View {
     let currency: String
     /// Reads an invoice (data, content type, file name); nil without an assistant.
     let read: ((Data, String, String) async throws -> InvoiceDraft)?
+    /// Adds a photo of the finished work (JPEG); nil when it cannot be added.
+    let addPhoto: ((Data) async throws -> Void)?
     let complete: (String, Decimal?, String) async -> Void
     @State private var notes = ""
     @State private var invoice: Decimal?
     @State private var photo: PhotosPickerItem?
+    @State private var finished: [PhotosPickerItem] = []
+    @State private var finishedCount = 0
+    @State private var adding = false
+    @State private var photoError: String?
     @State private var importing = false
     @State private var reading = false
     @State private var draft: InvoiceDraft?
@@ -232,6 +247,25 @@ private struct CompleteSheet: View {
             Form {
                 Section("What you did") {
                     TextField("Notes for the manager", text: $notes, axis: .vertical).lineLimit(3...8)
+                }
+                if addPhoto != nil {
+                    Section {
+                        if adding {
+                            HStack { ProgressView(); Text("Adding photos…").foregroundStyle(.secondary) }
+                        } else {
+                            PhotosPicker(selection: $finished, maxSelectionCount: 4, matching: .images) {
+                                Label(finishedCount == 0 ? "Add photos of the finished work" : "Add more photos",
+                                      systemImage: "camera")
+                            }
+                        }
+                        if finishedCount > 0 {
+                            Label("\(finishedCount) photo\(finishedCount == 1 ? "" : "s") added", systemImage: "checkmark.circle")
+                                .foregroundStyle(.green)
+                        }
+                        if let photoError { Text(photoError).font(.footnote).foregroundStyle(.red) }
+                    } footer: {
+                        Text("Show the same spot as the tenant's photos, fixed. The manager checks them before paying.")
+                    }
                 }
                 Section {
                     TextField("Invoice amount", value: $invoice, format: .currency(code: currency))
@@ -255,6 +289,23 @@ private struct CompleteSheet: View {
             }
             .navigationTitle("Mark as done")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: finished) { _, items in
+                guard !items.isEmpty, let addPhoto else { return }
+                finished = []
+                Task {
+                    adding = true
+                    photoError = nil
+                    defer { adding = false }
+                    for jpeg in await PhotoPrep.load(items) {
+                        do {
+                            try await addPhoto(jpeg)
+                            finishedCount += 1
+                        } catch {
+                            photoError = AppModel.describe(error)
+                        }
+                    }
+                }
+            }
             .onChange(of: photo) { _, item in
                 guard let item else { return }
                 photo = nil
@@ -281,7 +332,7 @@ private struct CompleteSheet: View {
                             dismiss()
                         }
                     }
-                    .disabled(reading)
+                    .disabled(reading || adding)
                 }
             }
         }

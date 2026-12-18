@@ -81,6 +81,20 @@ struct LeaseView: View {
                     LabeledContent("Moving out", value: Format.day(moveOut))
                 }
                 LabeledContent("Status") { StatusBadge(status: lease.status) }
+                if lease.status != "DRAFT" {
+                    NavigationLink {
+                        InspectionView(lease: lease, kind: "MOVE_IN")
+                    } label: {
+                        Label("Move-in photos", systemImage: "camera.viewfinder")
+                    }
+                    if lease.moveOutDate != nil || lease.status == "ENDED" {
+                        NavigationLink {
+                            InspectionView(lease: lease, kind: "MOVE_OUT")
+                        } label: {
+                            Label("Move-out photos", systemImage: "door.left.hand.open")
+                        }
+                    }
+                }
                 if assistant && lease.status != "DRAFT" {
                     NavigationLink {
                         AskHomeView(lease: lease)

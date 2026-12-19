@@ -44,14 +44,21 @@ struct TodayView: View {
             switch role {
             case "STAFF": if let s = home.staff { StaffSection(staff: s, reload: load) }
             case "OWNER": if let o = home.owner { OwnerSection(owner: o) }
-            case "TENANT": if let t = home.tenant { TenantSection(tenant: t) { open(.home) } }
-            case "VENDOR": if let v = home.vendor { VendorSection(vendor: v) { open(.jobs) } }
-            case "PROVIDER": if let p = home.provider { ProviderSection(provider: p) { open(.work) } }
+            case "TENANT": if let t = home.tenant { TenantSection(tenant: t, openHome: { open(.home) }, go: go) }
+            case "VENDOR": if let v = home.vendor { VendorSection(vendor: v, openJobs: { open(.jobs) }, go: go) }
+            case "PROVIDER": if let p = home.provider { ProviderSection(provider: p, openWork: { open(.work) }, go: go) }
             case "REVIEWER": if let r = home.reviewer { ReviewerSection(reviewer: r) }
-            case "APPLICANT": if let a = home.applicant { ItemsCard(title: "Homes you applied for", items: a.applications, empty: "No applications yet.") }
+            case "APPLICANT": if let a = home.applicant {
+                ItemsCard(title: "Homes you applied for", items: a.applications, empty: "No applications yet.") { _ in open(.search) }
+            }
             default: NewcomerSection { open(.search) }
             }
         }
+    }
+
+    /// Opens what a line is about, in its own tab: a lease, a repair request, a job.
+    private func go(_ route: Route) {
+        model.route = route
     }
 
     static let titles = [
@@ -220,6 +227,7 @@ private struct OwnerSection: View {
 private struct TenantSection: View {
     let tenant: HomeDashboard.Tenant
     let openHome: () -> Void
+    let go: (Route) -> Void
 
     var body: some View {
         ForEach(tenant.homes) { home in
@@ -234,11 +242,15 @@ private struct TenantSection: View {
                 }
                 FactRow(name: "Autopay", value: home.autopay ? "On" : "Off")
                 FactRow(name: home.moveOut != nil ? "Moving out" : "Lease ends", value: Format.day(home.moveOut ?? home.leaseEnds))
-                Button("Pay or see my home", action: openHome).buttonStyle(PillButtonStyle())
+                Button("Pay or see my home") { go(.lease(home.leaseId)) }.buttonStyle(PillButtonStyle())
             }
             .card()
+            .contentShape(Rectangle())
+            .onTapGesture { go(.lease(home.leaseId)) }
         }
-        ItemsCard(title: "Your repair requests", items: tenant.openRequests, empty: "No repairs open.")
+        ItemsCard(title: "Your repair requests", items: tenant.openRequests, empty: "No repairs open.") { item in
+            if let id = item.id { go(.request(id)) }
+        }
     }
 }
 
@@ -247,15 +259,21 @@ private struct TenantSection: View {
 private struct VendorSection: View {
     let vendor: HomeDashboard.Vendor
     let openJobs: () -> Void
+    let go: (Route) -> Void
 
     var body: some View {
         Tiles {
-            Tile(label: "Offered to you", value: "\(vendor.offered)", hint: vendor.names.joined(separator: ", "), alert: vendor.offered > 0)
-            Tile(label: "Under way", value: "\(vendor.activeJobs.count)", hint: "\(vendor.jobsDoneThisYear) done this year")
-            Tile(label: "Bills not yet paid", value: Format.money(byCurrency: vendor.billedUnpaid), hint: "\(vendor.billsUnpaid) bills")
-            Tile(label: "Payouts on the way", value: Format.money(byCurrency: vendor.payoutsOnTheWay))
+            Tile(label: "Offered to you", value: "\(vendor.offered)", hint: vendor.names.joined(separator: ", "),
+                 alert: vendor.offered > 0, action: openJobs)
+            Tile(label: "Under way", value: "\(vendor.activeJobs.count)", hint: "\(vendor.jobsDoneThisYear) done this year",
+                 action: openJobs)
+            Tile(label: "Bills not yet paid", value: Format.money(byCurrency: vendor.billedUnpaid), hint: "\(vendor.billsUnpaid) bills",
+                 action: openJobs)
+            Tile(label: "Payouts on the way", value: Format.money(byCurrency: vendor.payoutsOnTheWay), action: openJobs)
         }
-        ItemsCard(title: "Jobs under way", items: vendor.activeJobs, empty: "No jobs under way.")
+        ItemsCard(title: "Jobs under way", items: vendor.activeJobs, empty: "No jobs under way.") { item in
+            if let id = item.id { go(.job(id)) }
+        }
         Button("Open my jobs", action: openJobs).buttonStyle(PillButtonStyle(filled: false))
     }
 }
@@ -263,6 +281,7 @@ private struct VendorSection: View {
 private struct ProviderSection: View {
     let provider: HomeDashboard.ProviderWork
     let openWork: () -> Void
+    let go: (Route) -> Void
 
     private var status: String {
         switch provider.status {
@@ -277,16 +296,19 @@ private struct ProviderSection: View {
     var body: some View {
         Tiles {
             Tile(label: provider.businessName, value: status, hint: provider.status == "VERIFIED" ? nil : provider.reviewNote,
-                 alert: provider.status == "REJECTED" || provider.status == "SUSPENDED")
-            Tile(label: "Jobs", value: "\(provider.offered) offered", hint: "\(provider.activeJobs.count) under way · \(provider.jobsDoneThisYear) done")
+                 alert: provider.status == "REJECTED" || provider.status == "SUSPENDED", action: openWork)
+            Tile(label: "Jobs", value: "\(provider.offered) offered", hint: "\(provider.activeJobs.count) under way · \(provider.jobsDoneThisYear) done",
+                 action: openWork)
             Tile(label: "Received this year", value: Format.money(byCurrency: provider.receivedThisYear),
-                 hint: "Fees \(Format.money(byCurrency: provider.feesThisYear))")
-            Tile(label: "On the way", value: Format.money(byCurrency: provider.onTheWay))
+                 hint: "Fees \(Format.money(byCurrency: provider.feesThisYear))", action: openWork)
+            Tile(label: "On the way", value: Format.money(byCurrency: provider.onTheWay), action: openWork)
         }
         if let warning = expiring {
             Label(warning, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.coral).card()
         }
-        ItemsCard(title: "Jobs under way", items: provider.activeJobs, empty: "No jobs under way.")
+        ItemsCard(title: "Jobs under way", items: provider.activeJobs, empty: "No jobs under way.") { item in
+            if let id = item.id { go(.job(id)) }
+        }
         Button("Open my work", action: openWork).buttonStyle(PillButtonStyle(filled: false))
     }
 
@@ -343,8 +365,24 @@ private struct Tile: View {
     let value: String
     var hint: String?
     var alert = false
+    /// Tapping the tile opens where its number comes from.
+    var action: (() -> Void)?
 
     var body: some View {
+        if let action {
+            Button(action: action) { content.overlay(alignment: .topTrailing) { chevron } }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens it")
+        } else {
+            content
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(12)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(alert ? Theme.coral : .primary)
@@ -361,6 +399,8 @@ private struct ItemsCard: View {
     let title: String
     let items: [HomeItem]
     let empty: String
+    /// Tapping a line opens what it is about; nil: the lines are only to read.
+    var onOpen: ((HomeItem) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -369,22 +409,33 @@ private struct ItemsCard: View {
                 Text(empty).font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.subheadline)
-                        if let detail = item.detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        if let amount = item.amount { Text(Format.money(amount)).font(.subheadline.monospacedDigit()) }
-                        if let date = item.date { Text(Format.day(date)).font(.caption).foregroundStyle(.secondary) }
-                        if let status = item.status { PillTag(text: Self.label(status), coral: ["EMERGENCY", "LATE", "HIGH"].contains(status)) }
-                    }
+                if let onOpen {
+                    Button { onOpen(item) } label: { row(item, link: true) }
+                        .buttonStyle(.plain)
+                } else {
+                    row(item, link: false)
                 }
-                .padding(.vertical, 4)
             }
         }
         .card()
+    }
+
+    private func row(_ item: HomeItem, link: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.subheadline)
+                if let detail = item.detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                if let amount = item.amount { Text(Format.money(amount)).font(.subheadline.monospacedDigit()) }
+                if let date = item.date { Text(Format.day(date)).font(.caption).foregroundStyle(.secondary) }
+                if let status = item.status { PillTag(text: Self.label(status), coral: ["EMERGENCY", "LATE", "HIGH"].contains(status)) }
+            }
+            if link { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     static func label(_ constant: String) -> String {

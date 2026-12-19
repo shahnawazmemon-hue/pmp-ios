@@ -72,6 +72,11 @@ struct MainTabs: View {
                 Tab("Sign in", systemImage: "person.crop.circle", value: AppTab.account) { SignInView() }
             }
         }
+        // An admin or manager here, asked by the API to sign in with two steps
+        .sheet(isPresented: Binding(get: { model.needsTwoStep && model.phase == .signedIn },
+                                    set: { if !$0 { model.needsTwoStep = false } })) {
+            TwoStepSheet()
+        }
         // Signed in: their day first, whoever they are
         .onAppear {
             if model.phase == .signedIn { selection = .today }

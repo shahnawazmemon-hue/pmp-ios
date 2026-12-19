@@ -36,8 +36,9 @@ struct OIDCClient {
     /// The URL to open in the sign-in sheet, with the values to check and redeem the answer.
     /// `prompt: "login"` asks for the password (and second step) even when Keycloak remembers the person;
     /// `loginHint` fills in who.
+    /// `acrValues: "mfa"` asks for two steps: Keycloak asks for an authenticator code (or to add one).
     func authorizationRequest(_ endpoints: Endpoints, prompt: String? = nil,
-                              loginHint: String? = nil) -> (url: URL, state: String, pkce: PKCE) {
+                              loginHint: String? = nil, acrValues: String? = nil) -> (url: URL, state: String, pkce: PKCE) {
         let pkce = PKCE()
         let state = PKCE.random(bytes: 16)
         var components = URLComponents(url: endpoints.authorization_endpoint, resolvingAgainstBaseURL: false)!
@@ -52,6 +53,7 @@ struct OIDCClient {
         ]
         if let prompt { components.queryItems?.append(URLQueryItem(name: "prompt", value: prompt)) }
         if let loginHint { components.queryItems?.append(URLQueryItem(name: "login_hint", value: loginHint)) }
+        if let acrValues { components.queryItems?.append(URLQueryItem(name: "acr_values", value: acrValues)) }
         return (components.url!, state, pkce)
     }
 

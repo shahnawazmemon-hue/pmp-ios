@@ -23,6 +23,8 @@ struct Tracking: Codable, Hashable {
     var arrivedAt: String?
     var propertyLatitude: Double
     var propertyLongitude: Double
+    /// The drive time and distance are by road (the routing server); otherwise a straight-line estimate.
+    var etaByRoad: Bool?
 
     /// The vendor is on the way and their phone has said where they are.
     var following: Bool { status == "ACCEPTED" && onTheWayAt != nil && latitude != nil && longitude != nil }
@@ -101,5 +103,11 @@ enum VisitFormat {
         let from = s.formatted(date: .omitted, time: .shortened)
         let to = e.formatted(date: .omitted, time: .shortened)
         return "\(day), \(from) – \(to)"
+    }
+
+    /// "12 min by road · 8.4 km", or "About 12 min away" from the straight-line estimate.
+    static func eta(minutes: Int, km: Double?, byRoad: Bool) -> String {
+        let distance = km.map { " · " + $0.formatted(.number.precision(.fractionLength(1))) + " km" } ?? ""
+        return byRoad ? "\(minutes) min by road\(distance)" : "About \(minutes) min away\(distance)"
     }
 }

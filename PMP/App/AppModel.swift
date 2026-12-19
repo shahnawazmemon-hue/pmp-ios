@@ -18,6 +18,8 @@ final class AppModel {
     /// Set once the person signs up as a marketplace provider: the app then shows their Work tab.
     private(set) var provider: Provider?
     private(set) var profile = Profile()
+    /// A vendor's trip to a job: their position shared until they check in, also in the background.
+    let trips = TripSharing()
     var signInError: String?
     /// A tapped notification (or inbox message) asks to show this; MainTabs picks its tab, and the
     /// tab's screen opens it and clears it.
@@ -118,7 +120,19 @@ final class AppModel {
         }
     }
 
+    /// Carries on sharing a trip the app was closed during (iOS relaunches it in the background for this).
+    private func resumeTrip() {
+        trips.resume { [weak self] trip, location in
+            guard let self else { throw CancellationError() }
+            let service = trip.orgId.map { self.service(in: $0) } ?? self.service
+            return try await service.reportPosition(trip.workOrderId, latitude: location.coordinate.latitude,
+                                                    longitude: location.coordinate.longitude,
+                                                    accuracy: location.horizontalAccuracy)
+        }
+    }
+
     func signOut() {
+        trips.stop()
         forgetThisPhone()
         refreshing?.cancel()
         refreshing = nil
@@ -189,6 +203,7 @@ final class AppModel {
             await loadProvider()
             phase = .signedIn
             refreshUnread()
+            resumeTrip()
             await enablePush()
         } catch let error as APIError where error.status == 401 {
             signOut()

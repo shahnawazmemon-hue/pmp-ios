@@ -89,14 +89,9 @@ struct OnTheWayMap: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .id("\(lat),\(lng)")   // re-frames both pins as the provider moves
             }
-            HStack {
-                if let eta = tracking.etaMinutes {
-                    Label("About \(eta) min away", systemImage: "car.fill").font(.headline)
-                }
-                Spacer()
-                if let km = tracking.distanceKm {
-                    Text(km.formatted(.number.precision(.fractionLength(1))) + " km").foregroundStyle(.secondary)
-                }
+            if let eta = tracking.etaMinutes {
+                Label(VisitFormat.eta(minutes: eta, km: tracking.distanceKm, byRoad: tracking.etaByRoad ?? false),
+                      systemImage: "car.fill").font(.headline)
             }
             if let at = tracking.positionAt {
                 Text("Updated \(Format.dateTime(at))").font(.caption).foregroundStyle(.secondary)

@@ -48,7 +48,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Checking in at a job confirms you are at the property. Your position is sent once, only when you tap Check in."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "When you tap On my way, your position is shared with the tenant until you check in, also with the app closed, so they can see when you will arrive. Checking in sends it once to confirm you are at the property."
     info:
       path: PMP/Resources/Info.plist
       properties:
@@ -59,6 +59,9 @@ targets:
         PMPRedirectURI: $(PMP_OIDC_REDIRECT_URI)
         PMPScope: $(PMP_OIDC_SCOPE)
         PMPTestPayments: $(PMP_TEST_PAYMENTS)
+        # A vendor on the way keeps sharing their position with the phone locked (TripSharing), shown by
+        # the blue location pill; only while a trip is on, and with "While Using the App" permission
+        UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleURLName: com.pmp.app.oauth
             CFBundleURLSchemes: [com.pmp.app]

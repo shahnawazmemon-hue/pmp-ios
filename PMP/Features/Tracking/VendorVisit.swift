@@ -11,7 +11,6 @@ struct VendorVisitSection: View {
     @State private var tracking: Tracking?
     @State private var slots: [VisitSlot] = []
     @State private var offering = false
-    @State private var sharing = false
     @State private var busy = false
     @State private var error: String?
 
@@ -28,12 +27,23 @@ struct VendorVisitSection: View {
                     offering = true
                 }
                 if sharing || tracking?.onTheWayAt != nil {
-                    Label(sharing ? "Sharing your location until you check in" : "On the way (open this job to share your location)",
+                    Label(sharing ? "Sharing your location until you check in, also with the app closed"
+                                  : "On the way, but not sharing your location",
                           systemImage: "location.fill")
                         .foregroundStyle(sharing ? .green : .orange)
-                    if let eta = tracking?.etaMinutes { Text("About \(eta) min from the property").font(.caption) }
+                    if let live = model.trips.tracking ?? tracking, let eta = live.etaMinutes {
+                        Text(VisitFormat.eta(minutes: eta, km: live.distanceKm, byRoad: live.etaByRoad ?? false)).font(.caption)
+                    }
+                    if let problem = model.trips.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                    if sharing {
+                        Button("Stop sharing my location", systemImage: "location.slash", role: .destructive) {
+                            model.trips.stop()
+                        }
+                    } else {
+                        Button("Share my location again", systemImage: "location") { startSharing() }
+                    }
                 }
-                if !sharing {
+                if tracking?.onTheWayAt == nil {
                     Button {
                         Task { await setOff() }
                     } label: {
@@ -52,11 +62,6 @@ struct VendorVisitSection: View {
             if let error { Text(error).foregroundStyle(.red) }
         }
         .task(id: status) { await load() }
-        // While on the way and this screen is open, the phone tells the tenant where the provider is
-        .task(id: sharing) {
-            guard sharing else { return }
-            await share()
-        }
         .sheet(isPresented: $offering) {
             OfferTimesSheet { times in
                 do {
@@ -70,12 +75,24 @@ struct VendorVisitSection: View {
         }
     }
 
+    private var sharing: Bool { model.trips.isSharing(workOrderId) }
+
     private func load() async {
         tracking = try? await model.service.tracking(workOrderId)
         slots = (try? await model.service.slots(workOrderId)) ?? []
-        if status != "ACCEPTED" { sharing = false }
-        // Opened again while on the way: share again
-        if status == "ACCEPTED", tracking?.onTheWayAt != nil { sharing = true }
+        // Checked in or the job moved on: nothing to share any more
+        if status != "ACCEPTED" && model.trips.trip?.workOrderId == workOrderId { model.trips.stop() }
+    }
+
+    /// From now until check-in, in the background too.
+    private func startSharing() {
+        let service = model.service
+        let job = workOrderId
+        model.trips.start(orgId: model.api.orgId, workOrderId: job) { location in
+            try await service.reportPosition(job, latitude: location.coordinate.latitude,
+                                             longitude: location.coordinate.longitude,
+                                             accuracy: location.horizontalAccuracy)
+        }
     }
 
     private func setOff() async {
@@ -86,37 +103,10 @@ struct VendorVisitSection: View {
             tracking = try await model.service.onTheWay(workOrderId, latitude: here.coordinate.latitude,
                                                         longitude: here.coordinate.longitude,
                                                         accuracy: here.horizontalAccuracy)
-            sharing = true
+            startSharing()
             error = nil
         } catch {
             self.error = AppModel.describe(error)
-        }
-    }
-
-    /// At most every 20 seconds, while the screen is open; stops when the job is no longer on the way.
-    private func share() async {
-        let session = CLServiceSession(authorization: .whenInUse)
-        defer { _ = session }
-        var last = Date.distantPast
-        do {
-            for try await update in CLLocationUpdate.liveUpdates() {
-                if Task.isCancelled || !sharing { break }
-                guard let location = update.location, location.horizontalAccuracy >= 0, location.horizontalAccuracy < 200,
-                      Date.now.timeIntervalSince(last) >= 20 else { continue }
-                last = .now
-                do {
-                    tracking = try await model.service.reportPosition(workOrderId, latitude: location.coordinate.latitude,
-                                                                      longitude: location.coordinate.longitude,
-                                                                      accuracy: location.horizontalAccuracy)
-                } catch let answer as APIError where answer.status == 409 {
-                    sharing = false   // checked in, or the job moved on
-                    break
-                } catch {
-                    // Offline for a moment: the next position tries again
-                }
-            }
-        } catch {
-            sharing = false
         }
     }
 }

@@ -30,7 +30,7 @@ struct TodayView: View {
             }
             .navigationTitle(model.organization?.orgName ?? "Today")
         }
-        .task(id: model.organization?.orgId) { await load() }
+        .task(id: "\(model.organization?.orgId ?? "-")/\(model.signInRevision)") { await load() }
         .onChange(of: model.route) { _, route in
             if route != nil { Task { await load() } }   // something happened: the numbers may have moved
         }

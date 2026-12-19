@@ -18,6 +18,10 @@ final class AppModel {
     /// Set once the person signs up as a marketplace provider: the app then shows their Work tab.
     private(set) var provider: Provider?
     private(set) var profile = Profile()
+    /// The API asked this person (an admin or manager here) to sign in with two steps.
+    var needsTwoStep = false
+    /// Goes up after each sign-in again, so screens load once more with the new token.
+    private(set) var signInRevision = 0
     /// A vendor's trip to a job: their position shared until they check in, also in the background.
     let trips = TripSharing()
     var signInError: String?
@@ -54,7 +58,8 @@ final class AppModel {
         self.api = APIClient(
             baseURL: config.apiBaseURL,
             token: { [weak self] in try await self?.accessToken() },
-            unauthorized: { [weak self] in self?.signOut() })
+            unauthorized: { [weak self] in self?.signOut() },
+            twoStepRequired: { [weak self] in self?.needsTwoStep = true })
     }
 
     // ---- starting and signing in ----
@@ -95,9 +100,10 @@ final class AppModel {
      action that needs a recent sign-in. Keeps the organization and everything on screen. Throws when the
      person cancels or signs in as someone else.
      */
-    func signInAgain(authenticate: (URL) async throws -> URL) async throws {
+    func signInAgain(twoSteps: Bool = false, authenticate: (URL) async throws -> URL) async throws {
         let endpoints = try await oidc.endpoints()
-        let request = oidc.authorizationRequest(endpoints, prompt: "login", loginHint: profile.email)
+        let request = oidc.authorizationRequest(endpoints, prompt: "login", loginHint: profile.email,
+                                                acrValues: twoSteps ? "mfa" : nil)
         let callback = try await authenticate(request.url)
         let fresh = try await oidc.redeem(callback: callback, expectedState: request.state, pkce: request.pkce,
                                           endpoints: endpoints)
@@ -107,6 +113,8 @@ final class AppModel {
         }
         tokens = fresh
         store.save(fresh)
+        if twoSteps { needsTwoStep = false }
+        signInRevision += 1
     }
 
     /// Runs `operation`; when the API asks for a recent sign-in, signs in again and runs it once more.
@@ -116,6 +124,9 @@ final class AppModel {
             return try await operation()
         } catch let error as APIError where error.needsRecentSignIn {
             try await signInAgain(authenticate: authenticate)
+            return try await operation()
+        } catch let error as APIError where error.needsTwoStep {
+            try await signInAgain(twoSteps: true, authenticate: authenticate)
             return try await operation()
         }
     }
@@ -133,6 +144,7 @@ final class AppModel {
 
     func signOut() {
         trips.stop()
+        needsTwoStep = false
         forgetThisPhone()
         refreshing?.cancel()
         refreshing = nil

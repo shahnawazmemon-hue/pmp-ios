@@ -79,6 +79,43 @@ struct APITests {
         #expect(signedOut)
     }
 
+    @Test func aManagerAskedForTwoStepsIsToldSoAndNotSignedOut() async {
+        StubProtocol.headers = ["WWW-Authenticate": #"Bearer error="insufficient_user_authentication", error_description="Managers sign in with two steps", acr_values="mfa""#]
+        defer { StubProtocol.headers = [:] }
+        StubProtocol.handler = { _ in
+            (401, Data(#"{"detail":"Managers sign in with two steps: your password and a code from an authenticator app.","code":"auth.two-step"}"#.utf8))
+        }
+        var signedOut = false
+        var asked = false
+        let api = APIClient(baseURL: URL(string: "https://api.test")!, urlSession: StubProtocol.session(),
+                            token: { "t0k" }, unauthorized: { signedOut = true }, twoStepRequired: { asked = true })
+        api.orgId = "org-1"
+        do {
+            let _: [Lease] = try await api.scoped(to: "org-2").get("/v1/leases")
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error.needsTwoStep)
+            #expect(!error.needsRecentSignIn)
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+        #expect(asked)          // also from a client scoped to another organization
+        #expect(!signedOut)
+    }
+
+    @Test func twoStepsAskKeycloakForAnAuthenticatorCode() throws {
+        let oidc = OIDCClient(config: AppConfig(apiBaseURL: URL(string: "https://api.test")!,
+                                                issuer: URL(string: "https://kc.test/realms/pmp")!, clientID: "pmp-ios",
+                                                redirectURI: URL(string: "com.pmp.app:/oauth2redirect")!, testPayments: false))
+        let endpoints = OIDCClient.Endpoints(authorization_endpoint: URL(string: "https://kc.test/auth")!,
+                                             token_endpoint: URL(string: "https://kc.test/token")!,
+                                             end_session_endpoint: nil)
+        let request = oidc.authorizationRequest(endpoints, prompt: "login", acrValues: "mfa")
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "acr_values", value: "mfa")))
+        #expect(items.contains(URLQueryItem(name: "prompt", value: "login")))
+    }
+
     @Test func anActionNeedingARecentSignInAsksForOneInsteadOfSigningOut() async {
         StubProtocol.headers = ["WWW-Authenticate": #"Bearer error="insufficient_user_authentication", max_age=300"#]
         defer { StubProtocol.headers = [:] }

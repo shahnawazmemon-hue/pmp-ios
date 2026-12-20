@@ -9,6 +9,8 @@ struct TodayView: View {
     /// Opens another tab (a tenant's home, a vendor's jobs, a provider's work).
     let open: (AppTab) -> Void
     @State private var home: Loadable<HomeDashboard> = .loading
+    /// A screening the applicant opened (from this page or a notification).
+    @State private var screening: ScreeningLink?
 
     var body: some View {
         NavigationStack {
@@ -31,8 +33,16 @@ struct TodayView: View {
             .navigationTitle(model.organization?.orgName ?? "Today")
         }
         .task(id: "\(model.organization?.orgId ?? "-")/\(model.signInRevision)") { await load() }
-        .onChange(of: model.route) { _, route in
+        .onChange(of: model.route, initial: true) { _, route in
+            if case .screening(let id)? = route {
+                model.route = nil
+                screening = ScreeningLink(id: id)
+                return
+            }
             if route != nil { Task { await load() } }   // something happened: the numbers may have moved
+        }
+        .sheet(item: $screening, onDismiss: { Task { await load() } }) { link in
+            ScreeningScreen(id: link.id)
         }
     }
 
@@ -49,6 +59,11 @@ struct TodayView: View {
             case "PROVIDER": if let p = home.provider { ProviderSection(provider: p, openWork: { open(.work) }, go: go) }
             case "REVIEWER": if let r = home.reviewer { ReviewerSection(reviewer: r) }
             case "APPLICANT": if let a = home.applicant {
+                if let waiting = a.screenings, !waiting.isEmpty {
+                    ItemsCard(title: "Waiting for you: screening", items: waiting, empty: "") { item in
+                        if let id = item.id { screening = ScreeningLink(id: id) }
+                    }
+                }
                 ItemsCard(title: "Homes you applied for", items: a.applications, empty: "No applications yet.") { _ in open(.search) }
             }
             default: NewcomerSection { open(.search) }
@@ -450,4 +465,9 @@ private struct ItemsCard: View {
     static func label(_ constant: String) -> String {
         constant.replacingOccurrences(of: "_", with: " ").lowercased().capitalized(with: nil)
     }
+}
+
+/// Which screening sheet is open.
+private struct ScreeningLink: Identifiable, Hashable {
+    let id: String
 }

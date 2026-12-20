@@ -113,6 +113,15 @@ private struct StaffSection: View {
             }
             .card()
         }
+        if let flags = staff.riskFlags, !flags.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Possible fraud (\(staff.riskOpen ?? flags.count))", systemImage: "exclamationmark.shield")
+                    .font(.headline).foregroundStyle((staff.riskHigh ?? 0) > 0 ? Theme.coral : .primary)
+                Text("Found by fixed checks and the assistant; nothing has been blocked. Review them in Fraud review on the web.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ItemsCard(title: "", items: flags, empty: "")
+        }
         if !staff.topWarnings.isEmpty {
             ItemsCard(title: "Early warnings (\(staff.warnings))", items: staff.topWarnings, empty: "")
         }
@@ -404,7 +413,7 @@ private struct ItemsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            if !title.isEmpty { Text(title).font(.headline) }
             if items.isEmpty && !empty.isEmpty {
                 Text(empty).font(.subheadline).foregroundStyle(.secondary)
             }

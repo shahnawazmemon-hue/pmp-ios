@@ -39,6 +39,10 @@ struct HomeDashboard: Codable, Hashable {
         var endingSoon: [HomeItem]
         var warnings: Int
         var topWarnings: [HomeItem]
+        /// Possible fraud waiting for review (absent from servers before fraud detection).
+        var riskOpen: Int?
+        var riskHigh: Int?
+        var riskFlags: [HomeItem]?
     }
 
     struct Owner: Codable, Hashable {

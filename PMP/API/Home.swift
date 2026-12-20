@@ -118,6 +118,8 @@ struct HomeDashboard: Codable, Hashable {
 
     struct Applicant: Codable, Hashable {
         var applications: [HomeItem]
+        /// Credit and background checks waiting for the applicant (absent from older servers).
+        var screenings: [HomeItem]?
     }
 
     var organization: Organization?

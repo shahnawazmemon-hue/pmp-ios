@@ -413,6 +413,33 @@ struct APITests {
         #expect(Push.route(for: "/leases/9d/charges") == .lease("9d"))
         #expect(Push.route(for: "/leases") == nil)
         #expect(Push.route(for: "/reports/rent-roll") == nil)
+        #expect(Push.route(for: "/homes/screenings/s1") == .screening("s1"))
+        #expect(Push.tab(for: "/homes/screenings/s1") == .today)
+        #expect(Push.route(for: "/homes/screenings") == nil)
+    }
+
+    @Test func anApplicantAgreesToAScreeningOutsideAnyOrganization() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { _ in
+            (200, Data(#"""
+            {"id":"s1","listingTitle":"12 Elm St","checks":["CREDIT","EVICTION"],"fee":{"amount":40.00,"currency":"USD"},
+             "status":"PAID","requestedAt":"2026-12-20T10:00:00Z","expiresAt":"2027-01-03T10:00:00Z",
+             "consentedAt":"2026-12-20T10:05:00Z",
+             "disclosure":{"version":"2026-12","provider":"test","providerContact":"Sample","text":"A consumer report."}}
+            """#.utf8))
+        }
+        var form = ConsentForm()
+        form.agree = true
+        form.ssn = "123-45-6789"
+        form.providerToken = "fake_tok_visa"
+        let s = try await PMPService(api: client()).consent("s1", form: form, idempotencyKey: "k1")
+        #expect(s.status == "PAID")
+        #expect(!s.waitingForMe)
+        #expect(s.fee.amount == Decimal(40))
+        let request = try #require(StubProtocol.requests.first)
+        #expect(request.url?.path() == "/v1/me/screenings/s1/consent")
+        #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == "k1")
+        #expect(request.value(forHTTPHeaderField: "X-Org-Id") == nil)
     }
 
     @Test func theInboxCountsAndMarksRead() async throws {

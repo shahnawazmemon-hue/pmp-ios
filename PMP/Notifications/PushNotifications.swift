@@ -13,6 +13,8 @@ enum Route: Hashable {
     case lease(String)
     /// The provider's own marketplace account: the platform's review of it.
     case marketplace
+    /// A credit and background check waiting for the applicant ("/homes/screenings/{id}").
+    case screening(String)
 
     var tab: AppTab {
         switch self {
@@ -20,6 +22,7 @@ enum Route: Hashable {
         case .request: .repairs
         case .lease: .home
         case .marketplace: .jobs
+        case .screening: .today
         }
     }
 }
@@ -92,6 +95,7 @@ enum Push {
         guard let link, let path = URLComponents(string: link)?.path else { return nil }
         let parts = path.split(separator: "/").map(String.init)
         if parts == ["marketplace", "me"] { return .marketplace }
+        if parts.count == 3, parts[0] == "homes", parts[1] == "screenings", !parts[2].isEmpty { return .screening(parts[2]) }
         guard parts.count >= 2, !parts[1].isEmpty else { return nil }
         switch parts[0] {
         case "work-orders": return .job(parts[1])

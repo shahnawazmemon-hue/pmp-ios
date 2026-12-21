@@ -196,7 +196,7 @@ struct AddBillView: View {
         defer { saving = false }
         let tag: String? = category == "MORTGAGE" && taxPart != nil ? "MORTGAGE_INTEREST" : nil
         let input = CostInput(category: category, payee: payee.trimmingCharacters(in: .whitespaces),
-                              description: note.isEmpty ? nil : note, amount: Money(amount: amount, currency: "USD"),
+                              description: note.isEmpty ? nil : note, amount: amount, currency: "USD",
                               billDate: Self.day.string(from: billDate), dueOn: hasDue ? Self.day.string(from: dueOn) : nil,
                               paidOn: paidAlready ? Self.day.string(from: .now) : nil, usage: nil, usageUnit: nil,
                               taxTag: tag, taxAmount: tag == nil ? nil : taxPart, documentId: documentId, read: wasRead)

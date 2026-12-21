@@ -46,7 +46,8 @@ struct CostInput: Encodable {
     var category: String
     var payee: String
     var description: String?
-    var amount: Money
+    var amount: Decimal
+    var currency: String
     var billDate: String
     var dueOn: String?
     var paidOn: String?

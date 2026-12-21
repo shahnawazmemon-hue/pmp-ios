@@ -1,0 +1,220 @@
+import PhotosUI
+import SwiftUI
+
+/// A homeowner's Today: what the house cost this month and year, bills due soon (mark them paid), and
+/// adding a bill from a photo or PDF. Taxes, recurring costs and finding a pro are on the web.
+struct HomeownerSection: View {
+    @Environment(AppModel.self) private var model
+    let home: HomeDashboard.Homeowner
+    let reload: () async -> Void
+    @State private var adding = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if home.houseId == nil {
+                Text("Add your house on the web (Home → Add my house): its address lets repair pros nearby find it.")
+                    .font(.subheadline).card()
+            } else {
+                if let address = home.address { Text(address).font(.subheadline).foregroundStyle(.secondary) }
+                HStack(spacing: 12) {
+                    Tile(title: "This month", value: Format.money(home.thisMonth, currency: home.currency))
+                    Tile(title: "This year", value: Format.money(home.thisYear, currency: home.currency))
+                }
+                HStack(spacing: 12) {
+                    Tile(title: "Unpaid bills", value: "\(home.unpaid)")
+                    Tile(title: "Open repairs", value: "\(home.openRepairs)")
+                }
+                Button { adding = true } label: { Label("Add a bill", systemImage: "doc.viewfinder") }
+                    .buttonStyle(.borderedProminent)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Due soon").font(.headline)
+                    if home.dueSoon.isEmpty {
+                        Text("Nothing due in the next 30 days.").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(home.dueSoon.enumerated()), id: \.offset) { _, item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(.subheadline)
+                                Text([item.detail.map(HouseCost.label), item.date.map { "due \($0)" }].compactMap { $0 }
+                                    .joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if let amount = item.amount { Text(Format.money(amount)).font(.subheadline) }
+                            if item.kind == "HOUSE_COST", let id = item.id {
+                                Button("Paid") { Task { await paid(id) } }.buttonStyle(.bordered).controlSize(.small)
+                            }
+                        }
+                    }
+                    if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                }
+                .card()
+                if !home.toApprove.isEmpty {
+                    Text("\(home.toApprove.count) repair\(home.toApprove.count == 1 ? "" : "s") or bill\(home.toApprove.count == 1 ? "" : "s") waiting for you on the web.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .sheet(isPresented: $adding, onDismiss: { Task { await reload() } }) {
+            if let house = home.houseId { AddBillView(houseId: house) }
+        }
+    }
+
+    private func paid(_ id: String) async {
+        do {
+            _ = try await model.service.markPaid(id)
+            await reload()
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+}
+
+private struct Tile: View {
+    let title: String
+    let value: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title3.bold())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
+
+/// A bill from a photo or PDF, read by the assistant into the form; or typed in. Saved only when the
+/// homeowner taps Save, after checking it.
+struct AddBillView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let houseId: String
+
+    @State private var photo: PhotosPickerItem?
+    @State private var importing = false
+    @State private var reading = false
+    @State private var saving = false
+    @State private var error: String?
+    @State private var notes: [String] = []
+    @State private var documentId: String?
+    @State private var wasRead = false
+
+    @State private var category = "ELECTRICITY"
+    @State private var payee = ""
+    @State private var amount: Decimal?
+    @State private var billDate = Date.now
+    @State private var hasDue = false
+    @State private var dueOn = Date.now
+    @State private var paidAlready = false
+    @State private var taxPart: Decimal?
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    PhotosPicker(selection: $photo, matching: .images) { Label("Read a photo of the bill", systemImage: "camera") }
+                    Button { importing = true } label: { Label("Read a PDF", systemImage: "doc") }
+                    if reading { ProgressView("Reading…") }
+                } footer: {
+                    Text("The assistant fills the form; check it before saving.")
+                }
+                if wasRead {
+                    Section { Text(notes.isEmpty ? "Read from your bill. Check every value." : "To check: " + notes.joined(separator: "; "))
+                        .font(.footnote) }
+                }
+                Section("The bill") {
+                    Picker("Kind", selection: $category) {
+                        ForEach(HouseCost.categories, id: \.value) { Text($0.label).tag($0.value) }
+                    }
+                    TextField("Paid to", text: $payee)
+                    TextField("Amount", value: $amount, format: .number).keyboardType(.decimalPad)
+                    DatePicker("Bill date", selection: $billDate, displayedComponents: .date)
+                    Toggle("Has a due date", isOn: $hasDue)
+                    if hasDue { DatePicker("Due", selection: $dueOn, displayedComponents: .date) }
+                    Toggle("Already paid", isOn: $paidAlready)
+                    if category == "MORTGAGE" {
+                        TextField("Interest part (for tax)", value: $taxPart, format: .number).keyboardType(.decimalPad)
+                    }
+                    TextField("Note", text: $note)
+                }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
+            }
+            .navigationTitle("Add a bill")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "Saving…" : "Save") { Task { await save() } }
+                        .disabled(saving || reading || payee.trimmingCharacters(in: .whitespaces).isEmpty || (amount ?? 0) <= 0)
+                }
+            }
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                photo = nil
+                Task {
+                    guard let jpeg = await PhotoPrep.load([item]).first else { error = "That photo could not be read"; return }
+                    await read(jpeg, "image/jpeg", "bill.jpg")
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    let open = url.startAccessingSecurityScopedResource()
+                    defer { if open { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url) else { error = "That file could not be opened"; return }
+                    await read(data, "application/pdf", url.lastPathComponent)
+                }
+            }
+        }
+    }
+
+    private func read(_ data: Data, _ type: String, _ name: String) async {
+        reading = true
+        defer { reading = false }
+        error = nil
+        do {
+            let (id, d) = try await model.service.readHouseBill(data, contentType: type, name: name, houseId: houseId)
+            documentId = id
+            wasRead = true
+            notes = d.notes
+            if let c = d.category { category = c }
+            if let p = d.payee { payee = p }
+            if let t = d.total { amount = t.amount }
+            if let b = d.billDate.flatMap(Self.parse) { billDate = b }
+            if let due = d.dueDate.flatMap(Self.parse) { dueOn = due; hasDue = true }
+            taxPart = d.category == "MORTGAGE" ? d.taxPart?.amount : nil
+            if let a = d.accountEnding { note = "Account ending \(a)" }
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+
+    private func save() async {
+        guard let amount else { return }
+        saving = true
+        defer { saving = false }
+        let tag: String? = category == "MORTGAGE" && taxPart != nil ? "MORTGAGE_INTEREST" : nil
+        let input = CostInput(category: category, payee: payee.trimmingCharacters(in: .whitespaces),
+                              description: note.isEmpty ? nil : note, amount: Money(amount: amount, currency: "USD"),
+                              billDate: Self.day.string(from: billDate), dueOn: hasDue ? Self.day.string(from: dueOn) : nil,
+                              paidOn: paidAlready ? Self.day.string(from: .now) : nil, usage: nil, usageUnit: nil,
+                              taxTag: tag, taxAmount: tag == nil ? nil : taxPart, documentId: documentId, read: wasRead)
+        do {
+            _ = try await model.service.addCost(input)
+            dismiss()
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+
+    private static let day: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static func parse(_ s: String) -> Date? { day.date(from: s) }
+}

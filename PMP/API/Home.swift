@@ -17,6 +17,21 @@ struct HomeDashboard: Codable, Hashable {
         var id: String
         var name: String?
         var role: String
+        var kind: String?
+    }
+
+    /// A homeowner's own house: what it costs and what needs doing.
+    struct Homeowner: Codable, Hashable {
+        var houseId: String?
+        var address: String?
+        var currency: String
+        var thisMonth: Decimal
+        var thisYear: Decimal
+        var utilitiesThisYear: Decimal
+        var unpaid: Int
+        var dueSoon: [HomeItem]
+        var openRepairs: Int
+        var toApprove: [HomeItem]
     }
 
     struct Staff: Codable, Hashable {
@@ -131,6 +146,7 @@ struct HomeDashboard: Codable, Hashable {
     var provider: ProviderWork?
     var reviewer: Reviewer?
     var applicant: Applicant?
+    var homeowner: Homeowner?
     var unavailable: [String] = []
 }
 

@@ -45,6 +45,8 @@ struct MainTabs: View {
     @State private var selection: AppTab = .search
 
     private var member: Bool { model.phase == .signedIn && model.organization != nil }
+    /// A homeowner's own house: no lease or tenant's repairs tabs.
+    private var household: Bool { model.organization?.household == true }
 
     var body: some View {
         TabView(selection: $selection) {
@@ -58,8 +60,10 @@ struct MainTabs: View {
                 if !model.vendors.isEmpty {
                     Tab("Jobs", systemImage: "hammer", value: AppTab.jobs) { JobsView() }
                 }
-                Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
-                Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
+                if !household {
+                    Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
+                    Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
+                }
             }
             Tab("Find a home", systemImage: "magnifyingglass", value: AppTab.search) { SearchView() }
             if member {

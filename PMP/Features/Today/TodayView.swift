@@ -52,6 +52,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             if several, let title = Self.titles[role] { Text(title).font(.title3.bold()) }
             switch role {
+            case "HOMEOWNER": if let h = home.homeowner { HomeownerSection(home: h, reload: load) }
             case "STAFF": if let s = home.staff { StaffSection(staff: s, reload: load) }
             case "OWNER": if let o = home.owner { OwnerSection(owner: o) }
             case "TENANT": if let t = home.tenant { TenantSection(tenant: t, openHome: { open(.home) }, go: go) }
@@ -78,7 +79,7 @@ struct TodayView: View {
 
     static let titles = [
         "STAFF": "Your organization", "OWNER": "Your properties", "TENANT": "Your home", "VENDOR": "Your jobs",
-        "PROVIDER": "Your marketplace work", "REVIEWER": "Marketplace review", "APPLICANT": "Your applications",
+        "HOMEOWNER": "Your house", "PROVIDER": "Your marketplace work", "REVIEWER": "Marketplace review", "APPLICANT": "Your applications",
         "NEWCOMER": "Getting started",
     ]
 

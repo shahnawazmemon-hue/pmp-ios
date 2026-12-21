@@ -418,6 +418,34 @@ struct APITests {
         #expect(Push.route(for: "/homes/screenings") == nil)
     }
 
+    @Test func aHomeownersPageIsAboutTheirHouse() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { request in
+            request.url?.path == "/v1/house/costs/c1/paid"
+                ? (200, Data(#"{"id":"c1","category":"ELECTRICITY","payee":"City Power","amount":{"amount":128.40,"currency":"USD"},"billDate":"2026-12-10","paidOn":"2026-12-21","source":"TYPED"}"#.utf8))
+                : (200, Data(#"""
+                {"organization":{"id":"h1","name":"My home","role":"ADMIN","kind":"HOUSEHOLD"},"roles":["HOMEOWNER"],
+                 "homeowner":{"houseId":"p1","address":"12 Elm St, Springfield","currency":"USD","thisMonth":128.40,
+                   "thisYear":12063.40,"utilitiesThisYear":128.40,"unpaid":1,
+                   "dueSoon":[{"kind":"HOUSE_COST","id":"c1","title":"City Power","detail":"ELECTRICITY",
+                     "amount":{"amount":128.40,"currency":"USD"},"date":"2026-12-26","status":"UNPAID"}],
+                   "openRepairs":0,"toApprove":[]},
+                 "unavailable":[]}
+                """#.utf8))
+        }
+        let service = PMPService(api: client())
+        let home = try await service.home(inOrganization: true)
+        #expect(home.roles == ["HOMEOWNER"])
+        #expect(home.organization?.kind == "HOUSEHOLD")
+        #expect(home.homeowner?.thisYear == Decimal(string: "12063.40"))
+        #expect(home.homeowner?.dueSoon.first?.kind == "HOUSE_COST")
+        let paid = try await service.markPaid("c1")
+        #expect(!paid.unpaid)
+        #expect(HouseCost.label("SEWER_TRASH") == "Sewer and trash")
+        let membership = try JSONDecoder().decode(Membership.self, from: Data(#"{"orgId":"h1","orgName":"My home","role":"ADMIN","kind":"HOUSEHOLD"}"#.utf8))
+        #expect(membership.household)
+    }
+
     @Test func anApplicantAgreesToAScreeningOutsideAnyOrganization() async throws {
         StubProtocol.requests = []
         StubProtocol.handler = { _ in

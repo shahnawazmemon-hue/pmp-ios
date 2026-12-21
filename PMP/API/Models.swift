@@ -12,7 +12,10 @@ struct Membership: Codable, Hashable, Identifiable {
     var orgId: String
     var orgName: String
     var role: String
+    /// HOUSEHOLD: a homeowner's own house rather than a landlord's business (absent from older servers).
+    var kind: String?
     var id: String { orgId }
+    var household: Bool { kind == "HOUSEHOLD" }
 }
 
 struct Party: Codable, Hashable {

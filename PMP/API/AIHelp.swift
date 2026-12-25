@@ -40,3 +40,26 @@ extension PMPService {
         return try await api.put("/v1/me/language", body: Body(language: language), sendOrg: false)
     }
 }
+
+/// Your identity, checked by the ID service (an ID and a selfie); only the outcome and the name are kept.
+struct MyIdentity: Codable, Hashable {
+    var status: String
+    var verifiedName: String?
+    var test: Bool
+    var error: String?
+}
+
+extension PMPService {
+    func myIdentity() async throws -> MyIdentity { try await api.get("/v1/me/identity", sendOrg: false) }
+
+    func startIdentity(name: String?) async throws -> (status: String, url: URL?) {
+        struct Body: Encodable { let name: String? }
+        struct Started: Decodable { let status: String; let url: String? }
+        let s: Started = try await api.post("/v1/me/identity", body: Body(name: name), sendOrg: false)
+        return (s.status, s.url.flatMap(URL.init(string:)))
+    }
+
+    func refreshIdentity() async throws -> MyIdentity {
+        try await api.post("/v1/me/identity/refresh", body: APIClient.Empty(), sendOrg: false)
+    }
+}

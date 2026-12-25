@@ -160,7 +160,57 @@ struct HousePro: Codable, Hashable, Identifiable {
     var id: String { providerId }
 }
 
+/// One of the homeowner's own pros: from the open market, or someone they know (no account: they call them).
+struct MyPro: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var trades: [String]
+    var phone: String?
+    var userSubject: String?
+    var licenseExpiresOn: String?
+    var insuranceExpiresOn: String?
+    var rating: Decimal?
+    var ratingCount: Int
+    var active: Bool
+
+    /// Licence or insurance known to have run out: they can't be sent a job.
+    func expired(on day: String) -> Bool {
+        [licenseExpiresOn, insuranceExpiresOn].contains { $0.map { $0 < day } ?? false }
+    }
+}
+
 extension PMPService {
+    /// The homeowner's own pros who do this trade.
+    func myPros(trade: String) async throws -> [MyPro] {
+        let all: [MyPro] = try await api.get("/v1/vendors")
+        return all.filter { $0.active && $0.trades.contains(trade) }
+    }
+
+    func sendJob(_ requestId: String, toVendor vendorId: String) async throws {
+        struct Assign: Encodable { let vendorId: String }
+        let _: APIClient.Empty = try await api.post("/v1/service-requests/\(requestId)/assign", body: Assign(vendorId: vendorId))
+    }
+
+    /// To everyone nearby at once, their own pros first; the first to accept gets it. Returns how many were asked.
+    func offerNearby(_ requestId: String) async throws -> Int {
+        struct Offered: Decodable { let offered: Int }
+        let answer: Offered = try await api.post("/v1/service-requests/\(requestId)/offer-nearby", body: APIClient.Empty())
+        return answer.offered
+    }
+
+    /// From a pro who doesn't answer or didn't come.
+    func takeBack(_ requestId: String, reason: String) async throws {
+        struct Reason: Encodable { let reason: String }
+        let _: ServiceRequest = try await api.post("/v1/service-requests/\(requestId)/take-back", body: Reason(reason: reason))
+    }
+
+    /// Fixed without a job here.
+    func closeRepair(_ requestId: String) async throws {
+        let _: ServiceRequest = try await api.post("/v1/service-requests/\(requestId)/close", body: APIClient.Empty())
+    }
+
+    func repair(_ requestId: String) async throws -> ServiceRequest { try await api.get("/v1/service-requests/\(requestId)") }
+
     /// Every repair at the household's house, whoever in the household reported it.
     func houseRequests() async throws -> [ServiceRequest] { try await api.get("/v1/service-requests") }
 
@@ -189,7 +239,6 @@ extension PMPService {
             vendorId = added.vendorId
         }
         guard let vendorId else { throw APIError(status: 422, code: "household.not-found", message: "That pro can't take jobs right now") }
-        struct Assign: Encodable { let vendorId: String }
-        let _: APIClient.Empty = try await api.post("/v1/service-requests/\(requestId)/assign", body: Assign(vendorId: vendorId))
+        try await sendJob(requestId, toVendor: vendorId)
     }
 }

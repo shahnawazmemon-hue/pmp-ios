@@ -12,6 +12,15 @@ struct HomeownerSection: View {
     @State private var spikes: [UsageSpike] = []
     @State private var energy: HouseEnergy?
 
+    /// Repairs wait under Repairs for them to choose a pro; repair bills are paid on the web.
+    static func waiting(_ items: [HomeItem]) -> String {
+        let repairs = items.count { $0.kind == "REPAIR" }, bills = items.count - repairs
+        var parts: [String] = []
+        if repairs > 0 { parts.append("\(repairs) repair\(repairs == 1 ? "" : "s") to choose a pro for, under Repairs.") }
+        if bills > 0 { parts.append("\(bills) repair bill\(bills == 1 ? "" : "s") to pay on the web.") }
+        return parts.joined(separator: " ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if home.houseId == nil {
@@ -64,7 +73,7 @@ struct HomeownerSection: View {
                 .card()
                 if let energy, !energy.ideas.isEmpty { EnergyCard(energy: energy) }
                 if !home.toApprove.isEmpty {
-                    Text("\(home.toApprove.count) repair\(home.toApprove.count == 1 ? "" : "s") or bill\(home.toApprove.count == 1 ? "" : "s") waiting for you on the web.")
+                    Text(Self.waiting(home.toApprove))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

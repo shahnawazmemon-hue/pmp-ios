@@ -95,6 +95,7 @@ struct LeaseView: View {
                         }
                     }
                 }
+                if lease.status == "ACTIVE" { HomeGuideLink(leaseId: lease.id) }
                 if assistant && lease.status != "DRAFT" {
                     NavigationLink {
                         AskHomeView(lease: lease)
@@ -110,6 +111,16 @@ struct LeaseView: View {
             if !open.isEmpty {
                 Section("To pay") {
                     ForEach(open) { charge in ChargeRow(charge: charge) }
+                }
+            }
+
+            if !charges.isEmpty {
+                Section {
+                    NavigationLink {
+                        ExplainBillView(leaseId: lease.id)
+                    } label: {
+                        Label("Why is my bill what it is?", systemImage: "questionmark.circle")
+                    }
                 }
             }
 

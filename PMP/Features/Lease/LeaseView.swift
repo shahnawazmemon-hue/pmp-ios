@@ -104,6 +104,8 @@ struct LeaseView: View {
                 }
             }
 
+            if lease.status == "ACTIVE" { PaymentPlanSection(leaseId: lease.id) }
+
             let open = charges.filter { $0.status == "OPEN" || $0.status == "PARTIALLY_PAID" }
             if !open.isEmpty {
                 Section("To pay") {

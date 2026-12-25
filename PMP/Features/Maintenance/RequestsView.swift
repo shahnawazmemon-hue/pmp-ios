@@ -2,9 +2,11 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What the person reported, newest first, and a way to report something new.
+/// What the person reported, newest first, and a way to report something new. For a homeowner
+/// ({@code house} set): every repair at the house, sent to a pro they choose.
 struct RequestsView: View {
     @Environment(AppModel.self) private var model
+    var house = false
     @State private var requests: Loadable<[ServiceRequest]> = .loading
     @State private var reporting = false
     @State private var path: [ServiceRequest] = []
@@ -16,7 +18,8 @@ struct RequestsView: View {
                     ContentUnavailableView {
                         Label("Nothing reported", systemImage: "wrench.and.screwdriver")
                     } description: {
-                        Text("Something broken at home? Tell your property manager here.")
+                        Text(house ? "Something broken? Report it here, then choose a pro nearby to send it to."
+                                   : "Something broken at home? Tell your property manager here.")
                     } actions: {
                         Button("Report a problem") { reporting = true }.buttonStyle(.borderedProminent)
                     }
@@ -31,7 +34,7 @@ struct RequestsView: View {
                             }
                             Text("\(ProblemKind(rawValue: request.category)?.title ?? Format.label(request.category)) · \(Format.label(request.urgency))")
                                 .font(.subheadline).foregroundStyle(.secondary)
-                            Text(Self.progress(request)).font(.caption).foregroundStyle(.secondary)
+                            Text(Self.progress(request, house: house)).font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 2)
                         }
@@ -39,7 +42,7 @@ struct RequestsView: View {
                     .refreshable { await load() }
                 }
             }
-            .navigationDestination(for: ServiceRequest.self) { RequestDetailView(request: $0) }
+            .navigationDestination(for: ServiceRequest.self) { RequestDetailView(request: $0, house: house) }
             .navigationTitle("Repairs")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -47,7 +50,7 @@ struct RequestsView: View {
                 }
             }
             .sheet(isPresented: $reporting, onDismiss: { Task { await load() } }) {
-                ReportView()
+                ReportView(house: house)
             }
         }
         .task(id: model.organization?.orgId) { await load() }
@@ -66,7 +69,15 @@ struct RequestsView: View {
         }
     }
 
-    static func progress(_ request: ServiceRequest) -> String {
+    static func progress(_ request: ServiceRequest, house: Bool = false) -> String {
+        if house {
+            switch request.shownStatus {
+            case "OPEN": return "Reported \(Format.dateTime(request.createdAt)). Choose a pro to send it to."
+            case "ASSIGNED": return "A pro is on it."
+            case "COMPLETED": return "Fixed."
+            default: break
+            }
+        }
         switch request.shownStatus {
         case "WAITING_FOR_APPROVAL": "Reported \(Format.dateTime(request.createdAt)). Your property manager is reviewing it."
         case "TURNED_DOWN": "Your property manager turned this down."
@@ -79,17 +90,23 @@ struct RequestsView: View {
 
     private func load() async {
         do {
-            requests = .loaded(try await model.service.myRequests())
+            if house {
+                requests = .loaded(try await model.service.houseRequests())
+            } else {
+                requests = .loaded(try await model.service.myRequests())
+            }
         } catch {
             requests = .failed(AppModel.describe(error))
         }
     }
 }
 
-/// A new problem, on one of the person's active leases.
+/// A new problem, on one of the person's active leases, or (for a homeowner) at their house.
 struct ReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    var house = false
+    @State private var houseId: String?
 
     @State private var leases: [Lease] = []
     @State private var leaseId: String?
@@ -130,7 +147,7 @@ struct ReportView: View {
                 }
                 Section {
                     Button(asking ? "Thinking…" : "What can I try first?", systemImage: "lightbulb") { Task { await quickHelp() } }
-                        .disabled(asking || leaseId == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(asking || !ready || title.trimmingCharacters(in: .whitespaces).isEmpty)
                     if let advice {
                         if advice.danger {
                             Label(advice.dangerAdvice ?? "Get everyone out and call 911.", systemImage: "exclamationmark.triangle.fill")
@@ -189,7 +206,7 @@ struct ReportView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(reported == nil ? "Send" : "Retry photos") { Task { await send() } }
-                        .disabled(busy || preparing || !hasMedia || leaseId == nil
+                        .disabled(busy || preparing || !hasMedia || !ready
                                   || title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -198,13 +215,21 @@ struct ReportView: View {
     }
 
     private var hasMedia: Bool { !photos.isEmpty || video != nil }
+    private var ready: Bool { house ? houseId != nil : leaseId != nil }
 
     private func quickHelp() async {
-        guard let leaseId else { return }
         asking = true
         defer { asking = false }
         do {
-            let a = try await model.service.firstAid(leaseId: leaseId, description: title + "\n" + details)
+            let text = title + "\n" + details
+            let a: FirstAidAdvice
+            if house, let houseId {
+                a = try await model.service.firstAid(propertyId: houseId, description: text)
+            } else if let leaseId {
+                a = try await model.service.firstAid(leaseId: leaseId, description: text)
+            } else {
+                return
+            }
             advice = a
             if let k = ProblemKind(rawValue: a.trade) { kind = k }
             if let u = Urgency(rawValue: a.urgency) { urgency = u }
@@ -238,6 +263,15 @@ struct ReportView: View {
     }
 
     private func loadLeases() async {
+        if house {
+            do {
+                houseId = try await model.service.home(inOrganization: true).homeowner?.houseId
+                if houseId == nil { error = "Add your house on the web first (Home → Add my house)." }
+            } catch {
+                self.error = AppModel.describe(error)
+            }
+            return
+        }
         do {
             leases = try await model.service.myLeases().filter { $0.status == "ACTIVE" }
             leaseId = leaseId ?? leases.first?.id
@@ -248,7 +282,8 @@ struct ReportView: View {
     }
 
     private func send() async {
-        guard let lease = leases.first(where: { $0.id == leaseId }) else { return }
+        let lease = leases.first(where: { $0.id == leaseId })
+        guard lease != nil || (house && houseId != nil) else { return }
         busy = true
         defer { busy = false }
         do {
@@ -256,9 +291,13 @@ struct ReportView: View {
             if let reported {
                 request = reported
             } else {
-                request = try await model.service.report(lease: lease, kind: kind, urgency: urgency,
-                                                         title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                         description: details.trimmingCharacters(in: .whitespacesAndNewlines))
+                let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                let d = details.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let lease {
+                    request = try await model.service.report(lease: lease, kind: kind, urgency: urgency, title: t, description: d)
+                } else {
+                    request = try await model.service.reportAtHouse(houseId!, kind: kind, urgency: urgency, title: t, description: d)
+                }
                 reported = request
             }
             // The video's frames go as photos: the assistant and the manager read pictures
@@ -291,6 +330,7 @@ struct ReportView: View {
 struct RequestDetailView: View {
     @Environment(AppModel.self) private var model
     let request: ServiceRequest
+    var house = false
 
     @State private var orders: [WorkOrder] = []
     @State private var photoRevision = 0
@@ -308,7 +348,7 @@ struct RequestDetailView: View {
                     Text("\(ProblemKind(rawValue: request.category)?.title ?? Format.label(request.category)) · \(Format.label(request.urgency))")
                         .foregroundStyle(.secondary)
                     if let description = request.description, !description.isEmpty { Text(description) }
-                    Text(RequestsView.progress(request)).font(.caption).foregroundStyle(.secondary)
+                    Text(RequestsView.progress(request, house: house)).font(.caption).foregroundStyle(.secondary)
                 }
             }
             if request.shownStatus == "TURNED_DOWN" {
@@ -319,6 +359,9 @@ struct RequestDetailView: View {
             // Once a provider has the job: the visit, the provider on the way, messages
             if let active = orders.first(where: { ["ACCEPTED", "IN_PROGRESS", "COMPLETED"].contains($0.status) }) {
                 FollowRepairSection(workOrderId: active.id)
+            }
+            if house && request.status == "OPEN" && orders.allSatisfy({ ["DECLINED", "CANCELLED"].contains($0.status) }) {
+                ProsSection(request: request) { Task { await load() } }
             }
             AssessmentSection(requestId: request.id, revision: photoRevision)
             Section("Photos") {
@@ -438,6 +481,76 @@ private struct StarsPicker: View {
                 .accessibilityLabel("\(n) star\(n > 1 ? "s" : "")")
                 .accessibilityAddTraits(n == value ? .isSelected : [])
             }
+        }
+    }
+}
+
+/// A homeowner's repair, not yet with anyone: verified pros nearby for the trade, and sending it to one.
+struct ProsSection: View {
+    @Environment(AppModel.self) private var model
+    let request: ServiceRequest
+    let sent: () -> Void
+
+    @State private var pros: Loadable<[HousePro]> = .loading
+    @State private var sending: String?
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            switch pros {
+            case .loading:
+                ProgressView().task { await load() }
+            case .failed(let message):
+                Text(message).foregroundStyle(.secondary)
+            case .loaded(let list) where list.isEmpty:
+                Text("No verified pros for this near you yet. Try another kind of repair, or look on the web.")
+                    .foregroundStyle(.secondary)
+            case .loaded(let list):
+                ForEach(list) { pro in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pro.businessName).font(.headline)
+                            Text(Self.facts(pro)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(sending == pro.providerId ? "Sending…" : "Send") { Task { await send(pro) } }
+                            .buttonStyle(.borderedProminent).controlSize(.small)
+                            .disabled(sending != nil)
+                    }
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        } header: {
+            Text("Choose a pro")
+        } footer: {
+            Text("Verified pros who work near your house. They accept the job and book a visit; you pay their bill.")
+        }
+    }
+
+    static func facts(_ pro: HousePro) -> String {
+        var parts = [String(format: "%.1f km", pro.distanceKm)]
+        if let rating = pro.rating, pro.ratingCount > 0 { parts.append("★ \(rating) (\(pro.ratingCount))") }
+        if pro.licensed { parts.append("Licensed") }
+        if pro.insured { parts.append("Insured") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func load() async {
+        do {
+            pros = .loaded(try await model.service.housePros(trade: request.category))
+        } catch {
+            pros = .failed(AppModel.describe(error))
+        }
+    }
+
+    private func send(_ pro: HousePro) async {
+        sending = pro.providerId
+        defer { sending = nil }
+        do {
+            try await model.service.sendJob(request.id, to: pro)
+            sent()
+        } catch {
+            self.error = AppModel.describe(error)
         }
     }
 }

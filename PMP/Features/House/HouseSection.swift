@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// A homeowner's Today: what the house cost this month and year, bills due soon (mark them paid), and
-/// adding a bill from a photo or PDF. Taxes, recurring costs and finding a pro are on the web.
+/// adding a bill from a photo or PDF. Repairs have their own tab; taxes and recurring costs are on the web.
 struct HomeownerSection: View {
     @Environment(AppModel.self) private var model
     let home: HomeDashboard.Homeowner

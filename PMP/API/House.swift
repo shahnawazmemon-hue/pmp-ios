@@ -119,3 +119,51 @@ struct HouseUsage: Codable, Hashable {
 extension PMPService {
     func houseUsage() async throws -> [HouseUsage] { try await api.get("/v1/house/usage") }
 }
+
+/// A verified marketplace pro who works near the house.
+struct HousePro: Codable, Hashable, Identifiable {
+    var providerId: String
+    var businessName: String
+    var trades: [String]
+    var distanceKm: Double
+    var rating: Decimal?
+    var ratingCount: Int
+    var licensed: Bool
+    var insured: Bool
+    var vendorId: String?
+    var id: String { providerId }
+}
+
+extension PMPService {
+    /// Every repair at the household's house, whoever in the household reported it.
+    func houseRequests() async throws -> [ServiceRequest] { try await api.get("/v1/service-requests") }
+
+    /// Reported by the homeowner: no landlord to approve it, so it is open at once.
+    func reportAtHouse(_ houseId: String, kind: ProblemKind, urgency: Urgency, title: String, description: String) async throws -> ServiceRequest {
+        struct Body: Encodable {
+            let propertyId: String; let category: String; let urgency: String; let title: String; let description: String?
+        }
+        return try await api.post("/v1/service-requests", body: Body(propertyId: houseId, category: kind.rawValue,
+                                                                    urgency: urgency.rawValue, title: title,
+                                                                    description: description.isEmpty ? nil : description))
+    }
+
+    func firstAid(propertyId: String, description: String) async throws -> FirstAidAdvice {
+        struct Ask: Encodable { let propertyId: String; let description: String }
+        return try await api.post("/v1/assistant/first-aid", body: Ask(propertyId: propertyId, description: String(description.prefix(1500))))
+    }
+
+    func housePros(trade: String) async throws -> [HousePro] { try await api.get("/v1/house/pros", query: ["trade": trade]) }
+
+    /// Adds the pro to the household's vendors (if not yet) and sends them this repair.
+    func sendJob(_ requestId: String, to pro: HousePro) async throws {
+        var vendorId = pro.vendorId
+        if vendorId == nil {
+            let added: HousePro = try await api.post("/v1/house/pros/\(pro.providerId)/add", body: APIClient.Empty())
+            vendorId = added.vendorId
+        }
+        guard let vendorId else { throw APIError(status: 422, code: "household.not-found", message: "That pro can't take jobs right now") }
+        struct Assign: Encodable { let vendorId: String }
+        let _: APIClient.Empty = try await api.post("/v1/service-requests/\(requestId)/assign", body: Assign(vendorId: vendorId))
+    }
+}

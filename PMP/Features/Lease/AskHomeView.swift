@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Questions about your home, answered from your lease by the assistant. It quotes the lease, says when
+/// Questions about your home, answered from your lease and the house rules by the assistant. It quotes the lease, says when
 /// the lease does not say, and points you to your manager or a repair request instead of guessing.
 struct AskHomeView: View {
     @Environment(AppModel.self) private var model
@@ -20,6 +20,9 @@ struct AskHomeView: View {
     @State private var asking = false
     @State private var error: String?
     @State private var signedURL: URL?
+    @State private var sentRepair: String?
+    @State private var handedOff = false
+    @State private var working = false
     @FocusState private var focused: Bool
 
     private let examples = ["Can I have a pet?", "When is rent due?", "How much notice do I give to move out?",
@@ -102,7 +105,19 @@ struct AskHomeView: View {
                          : "Your signed lease isn't in the app yet, so this is from your lease's terms only.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if answer.suggest == "REPORT_REPAIR" {
+                if answer.suggest == "REPORT_REPAIR", let draft = answer.repair {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Report this repair?").font(.footnote.bold())
+                        Text(draft.title).font(.footnote)
+                        if let d = draft.description { Text(d).font(.caption).foregroundStyle(.secondary) }
+                        if sentRepair != nil {
+                            Label("Sent. Follow it in Repairs.", systemImage: "checkmark.circle").font(.caption)
+                        } else {
+                            Button("Send repair request", systemImage: "paperplane") { Task { await send(draft) } }
+                                .buttonStyle(.borderedProminent).font(.footnote).disabled(working)
+                        }
+                    }
+                } else if answer.suggest == "REPORT_REPAIR" {
                     if let reportRepair {
                         Button("Report a repair", systemImage: "wrench.and.screwdriver", action: reportRepair)
                             .buttonStyle(.bordered).font(.footnote)
@@ -111,8 +126,12 @@ struct AskHomeView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else if answer.suggest == "ASK_MANAGER" {
-                    Label("Your manager can tell you for sure.", systemImage: "person.crop.circle.badge.questionmark")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if handedOff {
+                        Label("Sent to your manager. They'll reply in your inbox.", systemImage: "checkmark.circle").font(.caption)
+                    } else {
+                        Button("Ask my manager", systemImage: "person.crop.circle.badge.questionmark") { Task { await handOff() } }
+                            .buttonStyle(.bordered).font(.footnote).disabled(working)
+                    }
                 }
             }
             .padding(10)
@@ -133,6 +152,32 @@ struct AskHomeView: View {
         do {
             let answer = try await model.service.askAboutHome(leaseId: lease.id, question: q, history: history)
             entries.append(Entry(fromTenant: false, text: answer.answer, answer: answer))
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+
+    private func send(_ draft: HomeAnswer.RepairDraft) async {
+        working = true
+        defer { working = false }
+        do {
+            let created = try await model.service.report(lease: lease, kind: ProblemKind(rawValue: draft.trade) ?? .GENERAL,
+                                                         urgency: Urgency(rawValue: draft.urgency) ?? .ROUTINE,
+                                                         title: draft.title, description: draft.description ?? "")
+            sentRepair = created.id
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
+
+    private func handOff() async {
+        guard let last = entries.last(where: \.fromTenant) else { return }
+        working = true
+        defer { working = false }
+        do {
+            _ = try await model.service.handOff(leaseId: lease.id, question: last.text,
+                                                history: entries.map { (fromTenant: $0.fromTenant, text: $0.answer?.answer ?? $0.text) })
+            handedOff = true
         } catch {
             self.error = AppModel.describe(error)
         }

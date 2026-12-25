@@ -61,6 +61,15 @@ struct HomeAnswer: Codable, Hashable {
     var leaseAttached: Bool
     var suggest: String          // NONE, ASK_MANAGER, REPORT_REPAIR
     var model: String
+    /// A repair request filled in for the tenant to check and send (absent from older servers).
+    var repair: RepairDraft?
+
+    struct RepairDraft: Codable, Hashable {
+        var title: String
+        var description: String?
+        var trade: String
+        var urgency: String
+    }
 }
 
 extension PMPService {
@@ -71,6 +80,17 @@ extension PMPService {
         return try await api.post("/v1/assistant/ask-lease", body: Ask(
             leaseId: leaseId, question: question,
             history: history.suffix(6).map { Turn(fromTenant: $0.fromTenant, text: String($0.text.prefix(1500))) }))
+    }
+
+    /// Hands the question, with the conversation so far, to the managers.
+    func handOff(leaseId: String, question: String, history: [(fromTenant: Bool, text: String)]) async throws -> Int {
+        struct Turn: Encodable { let fromTenant: Bool; let text: String }
+        struct Ask: Encodable { let leaseId: String; let question: String; let history: [Turn] }
+        struct Told: Decodable { let managersTold: Int }
+        let told: Told = try await api.post("/v1/assistant/ask-lease/hand-off", body: Ask(
+            leaseId: leaseId, question: question,
+            history: history.suffix(6).map { Turn(fromTenant: $0.fromTenant, text: String($0.text.prefix(1500))) }))
+        return told.managersTold
     }
 
     /// The signed lease the manager attached (not one a tenant uploaded), newest first.

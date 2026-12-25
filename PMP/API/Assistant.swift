@@ -17,11 +17,31 @@ struct InvoiceDraft: Codable, Hashable {
     var model: String
 }
 
+struct VoiceDraft: Codable, Hashable {
+    var transcript: String
+    var title: String
+    var description: String
+    var trade: String
+    var urgency: String
+}
+
 extension PMPService {
     /// Whether an assistant is set up; false when it cannot be asked.
     func assistantEnabled() async -> Bool {
         struct Status: Decodable { let enabled: Bool }
         return (try? await api.get("/v1/assistant") as Status)?.enabled ?? false
+    }
+
+    /// Whether it can also hear (a speech server is set up); older servers don't say, so no.
+    func voiceEnabled() async -> Bool {
+        struct Status: Decodable { let voice: Bool? }
+        return (try? await api.get("/v1/assistant") as Status)?.voice ?? false
+    }
+
+    /// What was said and a repair request filled in from it, to check and send. The recording isn't kept.
+    func voiceRepair(_ audio: Data, leaseId: String?, propertyId: String?) async throws -> VoiceDraft {
+        try await api.postFile("/v1/assistant/voice-repair", query: ["leaseId": leaseId, "propertyId": propertyId],
+                               part: "audio", fileName: "note.m4a", contentType: "audio/mp4", data: audio)
     }
 
     /// The invoice (a photo as JPEG, or a PDF) goes onto the job, is checked for malware, then read.

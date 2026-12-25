@@ -120,6 +120,32 @@ extension PMPService {
     func houseUsage() async throws -> [HouseUsage] { try await api.get("/v1/house/usage") }
 }
 
+/// Where the house could save on energy, from its own bills; `low` and `high` a year, or neither when the bills can't say.
+struct EnergyIdea: Codable, Hashable {
+    var title: String
+    var detail: String
+    var low: Decimal?
+    var high: Decimal?
+    var source: String?
+    var sourceUrl: String?
+
+    func saves(_ currency: String) -> String? {
+        guard let low, let high else { return nil }
+        let from = Format.money(low, currency: currency), to = Format.money(high, currency: currency)
+        return low == high ? "About \(to) a year" : "\(from) to \(to) a year"
+    }
+}
+
+struct HouseEnergy: Codable, Hashable {
+    var currency: String
+    var ideas: [EnergyIdea]
+    var needs: [String]
+}
+
+extension PMPService {
+    func houseEnergy() async throws -> HouseEnergy { try await api.get("/v1/house/energy") }
+}
+
 /// A verified marketplace pro who works near the house.
 struct HousePro: Codable, Hashable, Identifiable {
     var providerId: String

@@ -78,6 +78,24 @@ final class APIClient {
         try await send("POST", path, query: [:], body: body, headers: headers, sendOrg: sendOrg)
     }
 
+    /// A small file sent with the request itself (a voice note), for the API to read and forget.
+    func postFile<T: Decodable>(_ path: String, query: [String: String?] = [:], part: String, fileName: String,
+                                contentType: String, data: Data) async throws -> T {
+        let boundary = "pmp-\(UUID().uuidString)"
+        return try await send("POST", path, query: query,
+                              payload: Self.form(boundary: boundary, part: part, fileName: fileName, contentType: contentType, data: data),
+                              contentType: "multipart/form-data; boundary=\(boundary)", headers: [:], sendOrg: true)
+    }
+
+    static func form(boundary: String, part: String, fileName: String, contentType: String, data: Data) -> Data {
+        var body = Data()
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(part)\"; filename=\"\(fileName)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(contentType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return body
+    }
+
     func put<T: Decodable, B: Encodable>(_ path: String, body: B, sendOrg: Bool = true) async throws -> T {
         try await send("PUT", path, query: [:], body: body, headers: [:], sendOrg: sendOrg)
     }
@@ -111,12 +129,18 @@ final class APIClient {
 
     private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String?], body: B?,
                                                   headers: [String: String], sendOrg: Bool) async throws -> T {
+        try await send(method, path, query: query, payload: try body.map { try JSONEncoder().encode($0) },
+                       contentType: "application/json", headers: headers, sendOrg: sendOrg)
+    }
+
+    private func send<T: Decodable>(_ method: String, _ path: String, query: [String: String?], payload: Data?,
+                                    contentType: String, headers: [String: String], sendOrg: Bool) async throws -> T {
         var request = URLRequest(url: url(path, query: query))
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+        if let payload {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = payload
         }
         if sendOrg, let orgId { request.setValue(orgId, forHTTPHeaderField: "X-Org-Id") }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }

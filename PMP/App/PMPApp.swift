@@ -63,6 +63,8 @@ struct MainTabs: View {
                 if !household {
                     Tab("Home", systemImage: "house", value: AppTab.home) { HomeView() }
                     Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView() }
+                } else {
+                    Tab("Repairs", systemImage: "wrench.and.screwdriver", value: AppTab.repairs) { RequestsView(house: true) }
                 }
             }
             Tab("Find a home", systemImage: "magnifyingglass", value: AppTab.search) { SearchView() }

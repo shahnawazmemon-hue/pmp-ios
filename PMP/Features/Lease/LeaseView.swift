@@ -15,6 +15,10 @@ struct LeaseView: View {
     @State private var error: String?
     @State private var paying = false
     @State private var assistant = false
+    @State private var givingNotice = false
+    /// Given just now, before the list of leases is loaded again.
+    @State private var noticeFor: String?
+    private var moveOut: String? { noticeFor ?? lease.moveOutDate }
 
     var body: some View {
         List {
@@ -77,8 +81,10 @@ struct LeaseView: View {
                 LabeledContent("Rent", value: "\(Format.money(lease.monthlyRent)) on day \(lease.dueDay)")
                 LabeledContent("Term", value: "\(Format.day(lease.startDate)) – \(Format.day(lease.endDate))")
                 LabeledContent("Deposit", value: Format.money(lease.securityDeposit))
-                if let moveOut = lease.moveOutDate {
+                if let moveOut {
                     LabeledContent("Moving out", value: Format.day(moveOut))
+                } else if lease.status == "ACTIVE", lease.endDate >= Format.today() {
+                    Button("Give notice to move out") { givingNotice = true }
                 }
                 LabeledContent("Status") { StatusBadge(status: lease.status) }
                 if lease.status != "DRAFT" {
@@ -87,7 +93,7 @@ struct LeaseView: View {
                     } label: {
                         Label("Move-in photos", systemImage: "camera.viewfinder")
                     }
-                    if lease.moveOutDate != nil || lease.status == "ENDED" {
+                    if moveOut != nil || lease.status == "ENDED" {
                         NavigationLink {
                             InspectionView(lease: lease, kind: "MOVE_OUT")
                         } label: {
@@ -148,6 +154,9 @@ struct LeaseView: View {
         }
         .sheet(isPresented: $paying, onDismiss: { Task { await load() } }) {
             PayView(lease: lease, suggested: balance?.amountDue.amount ?? lease.monthlyRent.amount)
+        }
+        .sheet(isPresented: $givingNotice) {
+            MoveOutNoticeView(lease: lease) { noticeFor = $0 }
         }
         .sheet(isPresented: $settingAutopay, onDismiss: { Task { await load() } }) {
             AutopayView(lease: lease)

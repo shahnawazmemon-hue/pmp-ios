@@ -78,7 +78,7 @@ struct RequestsView: View {
             default: break
             }
         }
-        switch request.shownStatus {
+        return switch request.shownStatus {
         case "WAITING_FOR_APPROVAL": "Reported \(Format.dateTime(request.createdAt)). Your property manager is reviewing it."
         case "TURNED_DOWN": "Your property manager turned this down."
         case "OPEN": "Reported \(Format.dateTime(request.createdAt)). A vendor will be sent by \(Format.dateTime(request.dispatchDueAt))."

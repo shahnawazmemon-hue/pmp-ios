@@ -9,6 +9,7 @@ struct HomeownerSection: View {
     let reload: () async -> Void
     @State private var adding = false
     @State private var error: String?
+    @State private var spikes: [UsageSpike] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -24,6 +25,17 @@ struct HomeownerSection: View {
                 HStack(spacing: 12) {
                     Tile(title: "Unpaid bills", value: "\(home.unpaid)")
                     Tile(title: "Open repairs", value: "\(home.openRepairs)")
+                }
+                ForEach(spikes, id: \.costId) { spike in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("\(HouseCost.label(spike.category)) up \(spike.percentAbove)%", systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline).foregroundStyle(.orange)
+                        Text(spike.summary).font(.subheadline)
+                        ForEach(spike.whatToCheck, id: \.self) { tip in
+                            Text("• " + tip).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .card()
                 }
                 Button { adding = true } label: { Label("Add a bill", systemImage: "doc.viewfinder") }
                     .buttonStyle(.borderedProminent)
@@ -55,9 +67,18 @@ struct HomeownerSection: View {
                 }
             }
         }
-        .sheet(isPresented: $adding, onDismiss: { Task { await reload() } }) {
+        .task(id: home.thisMonth) { await loadSpikes() }
+        .sheet(isPresented: $adding, onDismiss: { Task { await reload(); await loadSpikes() } }) {
             if let house = home.houseId { AddBillView(houseId: house) }
         }
+    }
+
+    /// Recent ones only: an old spike has been dealt with.
+    private func loadSpikes() async {
+        guard home.houseId != nil, let usage = try? await model.service.houseUsage() else { return }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -120, to: .now) ?? .now
+        let since = ISO8601DateFormatter.string(from: cutoff, timeZone: .current, formatOptions: [.withFullDate])
+        spikes = usage.flatMap(\.spikes).filter { $0.billDate >= since }
     }
 
     private func paid(_ id: String) async {

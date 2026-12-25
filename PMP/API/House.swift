@@ -100,3 +100,22 @@ extension PMPService {
         return (doc.id, draft)
     }
 }
+
+/// A utility bill well above the usual, with what to check (often a leak).
+struct UsageSpike: Codable, Hashable {
+    var costId: String
+    var category: String
+    var billDate: String
+    var percentAbove: Int
+    var summary: String
+    var whatToCheck: [String]
+}
+
+struct HouseUsage: Codable, Hashable {
+    var category: String
+    var spikes: [UsageSpike]
+}
+
+extension PMPService {
+    func houseUsage() async throws -> [HouseUsage] { try await api.get("/v1/house/usage") }
+}

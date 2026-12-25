@@ -57,6 +57,9 @@ struct AccountView: View {
                         Text("Licensed and insured? Get repair jobs near you from property managers on the platform.")
                     }
                 }
+                if model.memberships.contains(where: { $0.household || $0.role == "ADMIN" || $0.role == "MANAGER" }) {
+                    IdentitySection()
+                }
                 LanguageSection()
                 Section {
                     Button("Sign out", role: .destructive) { model.signOut() }

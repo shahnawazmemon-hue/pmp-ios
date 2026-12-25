@@ -22,6 +22,9 @@ xcodebuild test -project PMP.xcodeproj -scheme PMP -destination 'platform=iOS Si
 
 Run `xcodegen generate` again after pulling changes that add or move files.
 
+CI (`.github/workflows/ci.yml`) does the same on every pull request: generates the project, builds
+for the newest iPhone simulator on the runner (no signing) and runs the tests.
+
 ### Trust the LAN's certificate first
 
 The app talks to the LAN cluster over HTTPS with certificates from the LAN's private CA

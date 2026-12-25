@@ -1,0 +1,11 @@
+# Weekly update pull requests for the workflow's actions. Each must pass CI.
+# cooldown: a new release waits a week before Dependabot proposes it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7

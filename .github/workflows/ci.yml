@@ -1,0 +1,88 @@
+# Build the app and run its tests on an iPhone simulator, on every pull request and push to main.
+#
+# The Xcode project is generated from project.yml (XcodeGen), as on a Mac. Simulator builds need no
+# signing, so no certificates or Apple account are involved. macOS minutes count ten times on private
+# repositories: drafts are skipped, and a newer push to the same pull request cancels the older run.
+#
+# Supply chain: actions are pinned to full commit SHAs (Dependabot keeps them current).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Build and test
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Xcode 26 (Swift 6.2): the project's default main-actor isolation needs it
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode and XcodeGen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate the project
+        run: xcodegen generate
+
+      - name: Choose a simulator
+        id: sim
+        # The newest iPhone simulator this runner has (names change with each Xcode)
+        run: |
+          id=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in devices if "iOS" in k), key=lambda k: [int(p) for p in k.rsplit("iOS-", 1)[-1].split("-")])
+          for runtime in reversed(ios):
+              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[-1]["udid"]); break
+          ')
+          test -n "$id" || { echo "No iPhone simulator on this runner" >&2; xcrun simctl list devices available; exit 1; }
+          echo "Using simulator $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve packages
+        run: xcodebuild -resolvePackageDependencies -project PMP.xcodeproj -scheme PMP -clonedSourcePackagesDirPath .spm
+
+      - name: Build and test
+        run: |
+          set +e
+          xcodebuild test \
+            -project PMP.xcodeproj -scheme PMP \
+            -destination "id=${{ steps.sim.outputs.id }}" \
+            -clonedSourcePackagesDirPath .spm \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1
+          status=$?
+          # The full log is long: the errors, the tests and the outcome here, everything in the artifact on failure
+          grep -E "error:|Test (Suite|Case) .*(passed|failed)|Test run with|✔|✘|\*\* (BUILD|TEST) " xcodebuild.log || true
+          [ "$status" -eq 0 ] || tail -60 xcodebuild.log
+          exit "$status"
+
+      - name: Keep the test results when something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            TestResults.xcresult
+            xcodebuild.log
+          retention-days: 7

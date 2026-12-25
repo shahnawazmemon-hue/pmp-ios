@@ -57,6 +57,7 @@ struct AccountView: View {
                         Text("Licensed and insured? Get repair jobs near you from property managers on the platform.")
                     }
                 }
+                LanguageSection()
                 Section {
                     Button("Sign out", role: .destructive) { model.signOut() }
                 }

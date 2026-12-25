@@ -81,6 +81,7 @@ private struct InboxRow: View {
                 }
                 if let body = message.body, !body.isEmpty {
                     Text(body).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    TranslateButton(text: message.title + "\n" + body)
                 }
             }
         }

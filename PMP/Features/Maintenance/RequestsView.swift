@@ -107,6 +107,8 @@ struct ReportView: View {
     @State private var reported: ServiceRequest?
     @State private var photosSent = 0
     @State private var videoSent = false
+    @State private var advice: FirstAidAdvice?
+    @State private var asking = false
 
     var body: some View {
         NavigationStack {
@@ -125,6 +127,24 @@ struct ReportView: View {
                     TextField("In a few words", text: $title)
                     TextField("Details (where, since when)", text: $details, axis: .vertical)
                         .lineLimit(3...8)
+                }
+                Section {
+                    Button(asking ? "Thinking…" : "What can I try first?", systemImage: "lightbulb") { Task { await quickHelp() } }
+                        .disabled(asking || leaseId == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    if let advice {
+                        if advice.danger {
+                            Label(advice.dangerAdvice ?? "Get everyone out and call 911.", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                        }
+                        ForEach(Array(advice.steps.enumerated()), id: \.offset) { i, step in
+                            Text("\(i + 1). \(step)").font(.subheadline)
+                        }
+                        if advice.oftenFixedWithoutVisit {
+                            Button("That fixed it", systemImage: "checkmark.circle") { dismiss() }
+                        }
+                    }
+                } footer: {
+                    Text("Safe things to try now. You can still report it.")
                 }
                 Section {
                     PickedPhotos(photos: $photos)
@@ -178,6 +198,20 @@ struct ReportView: View {
     }
 
     private var hasMedia: Bool { !photos.isEmpty || video != nil }
+
+    private func quickHelp() async {
+        guard let leaseId else { return }
+        asking = true
+        defer { asking = false }
+        do {
+            let a = try await model.service.firstAid(leaseId: leaseId, description: title + "\n" + details)
+            advice = a
+            if let k = ProblemKind(rawValue: a.trade) { kind = k }
+            if let u = Urgency(rawValue: a.urgency) { urgency = u }
+        } catch {
+            self.error = AppModel.describe(error)
+        }
+    }
 
     /// Photos become plain JPEGs; a video stays a file, with a few frames taken from it. One video at most.
     private func prepare(_ items: [PhotosPickerItem]) async {

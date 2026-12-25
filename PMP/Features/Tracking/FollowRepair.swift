@@ -225,6 +225,7 @@ private struct Bubble: View {
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(mine ? Theme.accent : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
                     .foregroundStyle(mine ? .white : .primary)
+                if !mine { TranslateButton(text: message.body) }
                 Text(Format.dateTime(message.createdAt)).font(.caption2).foregroundStyle(.secondary)
             }
             if !mine { Spacer(minLength: 40) }

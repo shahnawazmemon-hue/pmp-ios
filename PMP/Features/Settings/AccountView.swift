@@ -60,6 +60,11 @@ struct AccountView: View {
                 if model.memberships.contains(where: { $0.household || $0.role == "ADMIN" || $0.role == "MANAGER" }) {
                     IdentitySection()
                 }
+                if model.organization != nil {
+                    Section {
+                        NavigationLink("Notifications") { NotificationSettingsView() }
+                    }
+                }
                 LanguageSection()
                 Section {
                     Button("Sign out", role: .destructive) { model.signOut() }

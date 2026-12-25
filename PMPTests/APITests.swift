@@ -418,6 +418,22 @@ struct APITests {
         #expect(Push.route(for: "/homes/screenings") == nil)
     }
 
+    @Test func messagesAreTranslatedIntoMyLanguage() async throws {
+        StubProtocol.requests = []
+        StubProtocol.handler = { request in
+            request.url?.path == "/v1/me/language"
+                ? (200, Data(#"{"language":"es"}"#.utf8))
+                : (200, Data(#"{"text":"El plomero llega el martes.","from":"en","to":"es"}"#.utf8))
+        }
+        let service = PMPService(api: client())
+        let profile = try await service.setLanguage("es")
+        #expect(profile.language == "es")
+        let t = try await service.translate("The plumber comes on Tuesday.")
+        #expect(t.text == "El plomero llega el martes.")
+        #expect(t.to == "es")
+        #expect(StubProtocol.requests.first?.value(forHTTPHeaderField: "X-Org-Id") == nil)
+    }
+
     @Test func aHomeownersPageIsAboutTheirHouse() async throws {
         StubProtocol.requests = []
         StubProtocol.handler = { request in

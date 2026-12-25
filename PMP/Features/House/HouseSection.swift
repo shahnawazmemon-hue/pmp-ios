@@ -10,6 +10,7 @@ struct HomeownerSection: View {
     @State private var adding = false
     @State private var error: String?
     @State private var spikes: [UsageSpike] = []
+    @State private var energy: HouseEnergy?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -61,13 +62,14 @@ struct HomeownerSection: View {
                     if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 }
                 .card()
+                if let energy, !energy.ideas.isEmpty { EnergyCard(energy: energy) }
                 if !home.toApprove.isEmpty {
                     Text("\(home.toApprove.count) repair\(home.toApprove.count == 1 ? "" : "s") or bill\(home.toApprove.count == 1 ? "" : "s") waiting for you on the web.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
-        .task(id: home.thisMonth) { await loadSpikes() }
+        .task(id: home.thisMonth) { await loadSpikes(); await loadEnergy() }
         .sheet(isPresented: $adding, onDismiss: { Task { await reload(); await loadSpikes() } }) {
             if let house = home.houseId { AddBillView(houseId: house) }
         }
@@ -81,6 +83,12 @@ struct HomeownerSection: View {
         spikes = usage.flatMap(\.spikes).filter { $0.billDate >= since }
     }
 
+    /// A server without it, or no bills yet: nothing shows.
+    private func loadEnergy() async {
+        guard home.houseId != nil else { return }
+        energy = try? await model.service.houseEnergy()
+    }
+
     private func paid(_ id: String) async {
         do {
             _ = try await model.service.markPaid(id)
@@ -88,6 +96,28 @@ struct HomeownerSection: View {
         } catch {
             self.error = AppModel.describe(error)
         }
+    }
+}
+
+private struct EnergyCard: View {
+    let energy: HouseEnergy
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Save on energy", systemImage: "leaf").font(.headline)
+            ForEach(energy.ideas, id: \.title) { idea in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(idea.title).font(.subheadline.bold())
+                    if let saves = idea.saves(energy.currency) { Text(saves).font(.subheadline).foregroundStyle(.green) }
+                    Text(idea.detail).font(.caption).foregroundStyle(.secondary)
+                    if let source = idea.source, let link = idea.sourceUrl.flatMap(URL.init(string:)), link.scheme == "https" {
+                        Link(source, destination: link).font(.caption)
+                    }
+                }
+            }
+            ForEach(energy.needs, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+        }
+        .card()
     }
 }
 

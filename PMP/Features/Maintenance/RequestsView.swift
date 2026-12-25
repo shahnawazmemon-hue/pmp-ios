@@ -126,6 +126,8 @@ struct ReportView: View {
     @State private var videoSent = false
     @State private var advice: FirstAidAdvice?
     @State private var asking = false
+    @State private var canHear = false
+    @State private var recorder = VoiceRecorder()
 
     var body: some View {
         NavigationStack {
@@ -136,6 +138,9 @@ struct ReportView: View {
                             Text("\(Format.money(lease.monthlyRent)) · from \(Format.day(lease.startDate))").tag(Optional(lease.id))
                         }
                     }
+                }
+                if canHear, ready, reported == nil {
+                    VoiceNoteSection(recorder: recorder, leaseId: house ? nil : leaseId, propertyId: house ? houseId : nil) { fill($0) }
                 }
                 Section("What is wrong") {
                     Picker("Kind", selection: $kind) {
@@ -210,12 +215,23 @@ struct ReportView: View {
                                   || title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .task { await loadLeases() }
+            .task {
+                await loadLeases()
+                canHear = await model.service.voiceEnabled()
+            }
+            .onDisappear { recorder.cancel() }
         }
     }
 
     private var hasMedia: Bool { !photos.isEmpty || video != nil }
     private var ready: Bool { house ? houseId != nil : leaseId != nil }
+
+    private func fill(_ draft: VoiceDraft) {
+        title = draft.title
+        details = draft.description
+        if let k = ProblemKind(rawValue: draft.trade) { kind = k }
+        if let u = Urgency(rawValue: draft.urgency) { urgency = u }
+    }
 
     private func quickHelp() async {
         asking = true

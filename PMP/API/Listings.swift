@@ -230,3 +230,19 @@ extension PMPService {
         try await api.delete("/v1/me/applications/\(applicationId)")
     }
 }
+
+/// A visitor's question about a home, answered from its listing (no sign-in needed).
+struct ListingAnswer: Codable, Hashable {
+    var answer: String
+    var askLandlord: Bool
+}
+
+extension PMPService {
+    func askListing(_ unitId: String, question: String, history: [(fromVisitor: Bool, text: String)]) async throws -> ListingAnswer {
+        struct Turn: Encodable { let fromVisitor: Bool; let text: String }
+        struct Body: Encodable { let question: String; let history: [Turn] }
+        return try await api.post("/v1/listings/\(unitId)/questions",
+                                  body: Body(question: question, history: history.suffix(6).map { Turn(fromVisitor: $0.fromVisitor, text: $0.text) }),
+                                  sendOrg: false)
+    }
+}

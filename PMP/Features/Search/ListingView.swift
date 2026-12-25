@@ -25,6 +25,7 @@ struct ListingView: View {
                         }
                         section("Amenities") { details(listing) }
                         section("What's nearby") { location(listing) }
+                        section("Questions?") { AskListing(unitId: listing.id) { showTour = true } }
                     }
                     .padding(.horizontal)
                     .padding(.top, 16)

@@ -134,6 +134,14 @@ struct HouseUsage: Codable, Hashable {
 }
 
 extension PMPService {
+    struct BillLines: Decodable { let parts: [BillPart]; let notes: [String] }
+
+    /// Only what each utility came to, from a combined bill already kept with the house.
+    func readBillParts(_ documentId: String) async throws -> BillLines {
+        struct Read: Encodable { let documentId: String }
+        return try await api.post("/v1/assistant/read-bill-parts", body: Read(documentId: documentId))
+    }
+
     func houseUsage() async throws -> [HouseUsage] { try await api.get("/v1/house/usage") }
 }
 

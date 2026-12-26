@@ -184,6 +184,27 @@ struct AddBillView: View {
         [PartLine(category: "ELECTRICITY"), PartLine(category: "WATER"), PartLine(category: "SEWER_TRASH")]
     }
 
+    @State private var fillingLines = false
+    @State private var linesSaid: String?
+
+    /// The assistant reads only the lines, from the bill already kept.
+    private func fillLines() async {
+        guard let documentId, !fillingLines else { return }
+        fillingLines = true
+        defer { fillingLines = false }
+        do {
+            let found = try await model.service.readBillParts(documentId)
+            if found.parts.isEmpty {
+                linesSaid = "The lines couldn't be read from this bill. Try a sharper photo or the PDF, or type them in."
+            } else {
+                parts = found.parts.map { PartLine(category: $0.category, amount: $0.amount, usage: $0.usage, usageUnit: $0.usageUnit) }
+                linesSaid = (["Filled in from your bill. Check each line."] + found.notes).joined(separator: " ")
+            }
+        } catch {
+            linesSaid = AppModel.describe(error)
+        }
+    }
+
     private var billParts: [BillPart] {
         parts.compactMap { line in
             guard let amount = line.amount, amount > 0 else { return nil }
@@ -231,8 +252,12 @@ struct AddBillView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "Saving…" : "Save") { Task { await save() } }
-                        .disabled(saving || reading || payee.trimmingCharacters(in: .whitespaces).isEmpty || (amount ?? 0) <= 0 || partsTooMuch)
+                        .disabled(saving || reading || payee.trimmingCharacters(in: .whitespaces).isEmpty || (amount ?? 0) <= 0 || partsTooMuch || fillingLines)
                 }
+            }
+            .onChange(of: category) { _, kind in
+                // Called something else at first: now its lines are wanted
+                if kind == "UTILITIES", !reading, documentId != nil, billParts.isEmpty { Task { await fillLines() } }
             }
             .onChange(of: photo) { _, item in
                 guard let item else { return }
@@ -270,6 +295,11 @@ struct AddBillView: View {
             }
             .onDelete { parts.remove(atOffsets: $0) }
             Button("Add a line") { parts.append(PartLine(category: "SEWER_TRASH")) }
+            if documentId != nil {
+                Button(fillingLines ? "Reading the lines…" : "Fill these from the bill") { Task { await fillLines() } }
+                    .disabled(fillingLines)
+            }
+            if let linesSaid { Text(linesSaid).font(.footnote).foregroundStyle(.secondary) }
         } header: {
             Text("What each utility came to")
         } footer: {
@@ -285,6 +315,7 @@ struct AddBillView: View {
         reading = true
         defer { reading = false }
         error = nil
+        linesSaid = nil
         do {
             let (id, d) = try await model.service.readHouseBill(data, contentType: type, name: name, houseId: houseId)
             documentId = id

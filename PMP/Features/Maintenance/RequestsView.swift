@@ -354,6 +354,7 @@ struct RequestDetailView: View {
     /// A homeowner's repair changes here (sent, taken back, fixed), so it is read again
     @State private var latest: ServiceRequest?
     @State private var loaded = false
+    @State private var analysis: RepairAnalysis?
 
     private var request: ServiceRequest { latest ?? opened }
 
@@ -392,6 +393,7 @@ struct RequestDetailView: View {
             if house && loaded && TakeBackSection.offers(orders) {
                 TakeBackSection(requestId: request.id, accepted: orders.contains { $0.status == "ACCEPTED" }) { Task { await load() } }
             }
+            if let analysis { RepairAnalysisSection(analysis: analysis) }
             AssessmentSection(requestId: request.id, revision: photoRevision)
             Section("Photos") {
                 RequestPhotos(requestId: request.id, revision: photoRevision)
@@ -424,6 +426,7 @@ struct RequestDetailView: View {
             orders = try await model.service.workOrders(forRequest: opened.id)
             if house { latest = try await model.service.repair(opened.id) }
             loaded = true
+            if house && request.status == "COMPLETED" { analysis = try? await model.service.repairAnalysis(opened.id) }
             error = nil
         } catch {
             self.error = AppModel.describe(error)

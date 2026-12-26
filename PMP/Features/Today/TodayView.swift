@@ -226,6 +226,7 @@ private struct OwnerSection: View {
         }
         ItemsCard(title: "Leases ending soon", items: owner.leasesEnding, empty: "No lease ends in the next 90 days.")
         ItemsCard(title: "Open repairs", items: owner.openRepairs, empty: "No repairs open on your properties.")
+        RecentAnalysesCard()
         VStack(alignment: .leading, spacing: 8) {
             Text("Monthly letters").font(.headline)
             if owner.letters.isEmpty {

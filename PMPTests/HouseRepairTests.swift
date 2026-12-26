@@ -54,7 +54,7 @@ struct HouseRepairTests {
     }
 
     @Test func homeSaysWhatWaits() {
-        #expect(HouseSection.waiting([HomeItem(kind: "REPAIR", title: "Tap"), HomeItem(kind: "BILL", title: "Fast"), HomeItem(kind: "BILL", title: "Slow")])
+        #expect(HomeownerSection.waiting([HomeItem(kind: "REPAIR", title: "Tap"), HomeItem(kind: "BILL", title: "Fast"), HomeItem(kind: "BILL", title: "Slow")])
             == "1 repair to choose a pro for, under Repairs. 2 repair bills to pay on the web.")
     }
 }

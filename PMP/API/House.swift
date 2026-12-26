@@ -145,8 +145,8 @@ extension PMPService {
     func houseUsage() async throws -> [HouseUsage] { try await api.get("/v1/house/usage") }
 }
 
-/// Where the house could save on energy, from its own bills; `low` and `high` a year, or neither when the bills can't say.
-struct EnergyIdea: Codable, Hashable {
+/// One way to save, from the house's own bills; `low` and `high` a year, or neither when the bills can't say.
+struct SavingIdea: Codable, Hashable {
     var title: String
     var detail: String
     var low: Decimal?
@@ -154,21 +154,47 @@ struct EnergyIdea: Codable, Hashable {
     var source: String?
     var sourceUrl: String?
 
-    func saves(_ currency: String) -> String? {
+    func saves(_ currency: String) -> String? { Self.range(low, high, currency) }
+
+    static func range(_ low: Decimal?, _ high: Decimal?, _ currency: String) -> String? {
         guard let low, let high else { return nil }
-        let from = Format.money(low, currency: currency), to = Format.money(high, currency: currency)
-        return low == high ? "About \(to) a year" : "\(from) to \(to) a year"
+        let to = Format.whole(high, currency: currency)
+        if low == high { return "About \(to) a year" }
+        return low == 0 ? "Up to \(to) a year" : "\(Format.whole(low, currency: currency)) to \(to) a year"
     }
 }
 
-struct HouseEnergy: Codable, Hashable {
+/// Two years of what the house cost by month, how each utility is moving, and where money could be saved.
+struct HouseInsights: Codable, Hashable {
+    struct Month: Codable, Hashable {
+        /// "2026-12"
+        var month: String
+        /// A combined bill counts under each of its utilities, its fees under UTILITIES.
+        var byCategory: [String: Decimal]
+    }
+
+    struct Trend: Codable, Hashable {
+        var kind: String
+        var percent: Int
+        var summary: String
+    }
+
+    struct Savings: Codable, Hashable {
+        var low: Decimal?
+        var high: Decimal?
+        var ideas: [SavingIdea]
+        var needs: [String]
+    }
+
     var currency: String
-    var ideas: [EnergyIdea]
-    var needs: [String]
+    /// The last 24, oldest first
+    var months: [Month]
+    var trends: [Trend]
+    var savings: Savings
 }
 
 extension PMPService {
-    func houseEnergy() async throws -> HouseEnergy { try await api.get("/v1/house/energy") }
+    func houseInsights() async throws -> HouseInsights { try await api.get("/v1/house/insights") }
 }
 
 /// A verified marketplace pro who works near the house.

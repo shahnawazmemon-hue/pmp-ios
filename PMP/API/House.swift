@@ -12,19 +12,34 @@ struct HouseCost: Codable, Hashable, Identifiable {
     var taxTag: String?
     var taxAmount: Decimal?
     var source: String
+    /// For several utilities on one bill: what each came to.
+    var parts: [BillPart]?
 
     var unpaid: Bool { paidOn == nil }
 
     static let categories: [(value: String, label: String)] = [
-        ("ELECTRICITY", "Electricity"), ("GAS", "Gas"), ("WATER", "Water"), ("SEWER_TRASH", "Sewer and trash"),
+        ("UTILITIES", "Several utilities on one bill"), ("ELECTRICITY", "Electricity"), ("GAS", "Gas"), ("WATER", "Water"), ("SEWER_TRASH", "Sewer and trash"),
         ("INTERNET", "Internet"), ("PHONE", "Phone"), ("PROPERTY_TAX", "Property tax"), ("MORTGAGE", "Mortgage"),
         ("INSURANCE", "Home insurance"), ("HOA", "HOA dues"), ("REPAIR", "Repair"), ("IMPROVEMENT", "Improvement"),
         ("OTHER", "Other"),
     ]
 
+    /// What may be a part of a combined bill.
+    static let partCategories = categories.filter { ["ELECTRICITY", "GAS", "WATER", "SEWER_TRASH", "INTERNET", "PHONE"].contains($0.value) }
+
     static func label(_ category: String) -> String {
         categories.first { $0.value == category }?.label ?? category.capitalized
     }
+}
+
+/// One utility's share of a combined bill (a city's, for electricity, water, sewer and refuse).
+struct BillPart: Codable, Hashable {
+    var category: String
+    var amount: Decimal
+    var usage: Decimal?
+    var usageUnit: String?
+
+    static func total(_ parts: [BillPart]) -> Decimal { parts.reduce(0) { $0 + $1.amount } }
 }
 
 /// What a bill says, read by the assistant. The homeowner checks it before saving.
@@ -39,6 +54,7 @@ struct HouseBillDraft: Codable, Hashable {
     var usageUnit: String?
     var accountEnding: String?
     var taxPart: Amount?
+    var parts: [BillPart]?
     var notes: [String]
 }
 
@@ -57,6 +73,7 @@ struct CostInput: Encodable {
     var taxAmount: Decimal?
     var documentId: String?
     var read: Bool
+    var parts: [BillPart]?
 }
 
 extension PMPService {

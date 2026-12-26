@@ -57,4 +57,16 @@ struct HouseRepairTests {
         #expect(HomeownerSection.waiting([HomeItem(kind: "REPAIR", title: "Tap"), HomeItem(kind: "BILL", title: "Fast"), HomeItem(kind: "BILL", title: "Slow")])
             == "1 repair to choose a pro for, under Repairs. 2 repair bills to pay on the web.")
     }
+
+    @Test func aCitysBillIsReadInParts() throws {
+        let json = """
+            {"payee":"City of Springfield","category":"UTILITIES","total":{"amount":214.35,"currency":"USD"},"notes":[],
+             "parts":[{"category":"ELECTRICITY","amount":112.40,"usage":812,"usageUnit":"kWh"},{"category":"SEWER_TRASH","amount":55.50}]}
+            """
+        let draft = try JSONDecoder().decode(HouseBillDraft.self, from: Data(json.utf8))
+        #expect(draft.parts?.count == 2)
+        #expect(BillPart.total(draft.parts ?? []) == Decimal(string: "167.90"))
+        #expect(HouseCost.label("UTILITIES") == "Several utilities on one bill")
+        #expect(!HouseCost.partCategories.contains { $0.value == "UTILITIES" || $0.value == "MORTGAGE" })
+    }
 }

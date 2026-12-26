@@ -168,6 +168,30 @@ struct AddBillView: View {
     @State private var paidAlready = false
     @State private var taxPart: Decimal?
     @State private var note = ""
+    /// For several utilities on one bill, what each came to; lines without an amount are left out
+    @State private var parts = Self.usualParts
+
+    struct PartLine: Identifiable {
+        let id = UUID()
+        var category: String
+        var amount: Decimal?
+        var usage: Decimal?
+        var usageUnit: String?
+    }
+
+    /// What most cities put on one bill.
+    private static var usualParts: [PartLine] {
+        [PartLine(category: "ELECTRICITY"), PartLine(category: "WATER"), PartLine(category: "SEWER_TRASH")]
+    }
+
+    private var billParts: [BillPart] {
+        parts.compactMap { line in
+            guard let amount = line.amount, amount > 0 else { return nil }
+            return BillPart(category: line.category, amount: amount, usage: line.usage, usageUnit: line.usageUnit)
+        }
+    }
+
+    private var partsTooMuch: Bool { category == "UTILITIES" && BillPart.total(billParts) > (amount ?? 0) }
 
     var body: some View {
         NavigationStack {
@@ -198,6 +222,7 @@ struct AddBillView: View {
                     }
                     TextField("Note", text: $note)
                 }
+                if category == "UTILITIES" { partsSection }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
             .navigationTitle("Add a bill")
@@ -206,7 +231,7 @@ struct AddBillView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "Saving…" : "Save") { Task { await save() } }
-                        .disabled(saving || reading || payee.trimmingCharacters(in: .whitespaces).isEmpty || (amount ?? 0) <= 0)
+                        .disabled(saving || reading || payee.trimmingCharacters(in: .whitespaces).isEmpty || (amount ?? 0) <= 0 || partsTooMuch)
                 }
             }
             .onChange(of: photo) { _, item in
@@ -229,6 +254,33 @@ struct AddBillView: View {
         }
     }
 
+    private var partsSection: some View {
+        Section {
+            ForEach($parts) { $line in
+                HStack {
+                    Picker("Utility", selection: $line.category) {
+                        ForEach(HouseCost.partCategories, id: \.value) { Text($0.label).tag($0.value) }
+                    }
+                    .labelsHidden()
+                    TextField("Amount", value: $line.amount, format: .number).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                }
+                if let usage = line.usage {
+                    Text("\(usage) \(line.usageUnit ?? "") used").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .onDelete { parts.remove(atOffsets: $0) }
+            Button("Add a line") { parts.append(PartLine(category: "SEWER_TRASH")) }
+        } header: {
+            Text("What each utility came to")
+        } footer: {
+            if partsTooMuch {
+                Text("These add up to more than the bill. Correct one before saving.").foregroundStyle(.red)
+            } else {
+                Text("So the app can tell you when your electricity or water is higher than usual. Leave a line empty if it isn't on your bill.")
+            }
+        }
+    }
+
     private func read(_ data: Data, _ type: String, _ name: String) async {
         reading = true
         defer { reading = false }
@@ -239,6 +291,8 @@ struct AddBillView: View {
             wasRead = true
             notes = d.notes
             if let c = d.category { category = c }
+            let read = (d.parts ?? []).map { PartLine(category: $0.category, amount: $0.amount, usage: $0.usage, usageUnit: $0.usageUnit) }
+            parts = read.isEmpty ? Self.usualParts : read
             if let p = d.payee { payee = p }
             if let t = d.total { amount = t.amount }
             if let b = d.billDate.flatMap(Self.parse) { billDate = b }
@@ -259,7 +313,8 @@ struct AddBillView: View {
                               description: note.isEmpty ? nil : note, amount: amount, currency: "USD",
                               billDate: Self.day.string(from: billDate), dueOn: hasDue ? Self.day.string(from: dueOn) : nil,
                               paidOn: paidAlready ? Self.day.string(from: .now) : nil, usage: nil, usageUnit: nil,
-                              taxTag: tag, taxAmount: tag == nil ? nil : taxPart, documentId: documentId, read: wasRead)
+                              taxTag: tag, taxAmount: tag == nil ? nil : taxPart, documentId: documentId, read: wasRead,
+                              parts: category == "UTILITIES" ? billParts : nil)
         do {
             _ = try await model.service.addCost(input)
             dismiss()

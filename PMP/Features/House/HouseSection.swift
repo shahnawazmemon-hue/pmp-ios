@@ -10,7 +10,7 @@ struct HomeownerSection: View {
     @State private var adding = false
     @State private var error: String?
     @State private var spikes: [UsageSpike] = []
-    @State private var energy: HouseEnergy?
+    @State private var insights: HouseInsights?
 
     /// Repairs wait under Repairs for them to choose a pro; repair bills are paid on the web.
     static func waiting(_ items: [HomeItem]) -> String {
@@ -71,15 +71,18 @@ struct HomeownerSection: View {
                     if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 }
                 .card()
-                if let energy, !energy.ideas.isEmpty { EnergyCard(energy: energy) }
+                if let insights {
+                    TrendsCard(insights: insights)
+                    if !insights.savings.ideas.isEmpty { SavingsCard(savings: insights.savings, currency: insights.currency) }
+                }
                 if !home.toApprove.isEmpty {
                     Text(Self.waiting(home.toApprove))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
-        .task(id: home.thisMonth) { await loadSpikes(); await loadEnergy() }
-        .sheet(isPresented: $adding, onDismiss: { Task { await reload(); await loadSpikes() } }) {
+        .task(id: home.thisMonth) { await loadSpikes(); await loadInsights() }
+        .sheet(isPresented: $adding, onDismiss: { Task { await reload(); await loadSpikes(); await loadInsights() } }) {
             if let house = home.houseId { AddBillView(houseId: house) }
         }
     }
@@ -93,9 +96,9 @@ struct HomeownerSection: View {
     }
 
     /// A server without it, or no bills yet: nothing shows.
-    private func loadEnergy() async {
+    private func loadInsights() async {
         guard home.houseId != nil else { return }
-        energy = try? await model.service.houseEnergy()
+        if let found = try? await model.service.houseInsights() { insights = found }
     }
 
     private func paid(_ id: String) async {
@@ -105,28 +108,6 @@ struct HomeownerSection: View {
         } catch {
             self.error = AppModel.describe(error)
         }
-    }
-}
-
-private struct EnergyCard: View {
-    let energy: HouseEnergy
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Save on energy", systemImage: "leaf").font(.headline)
-            ForEach(energy.ideas, id: \.title) { idea in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(idea.title).font(.subheadline.bold())
-                    if let saves = idea.saves(energy.currency) { Text(saves).font(.subheadline).foregroundStyle(.green) }
-                    Text(idea.detail).font(.caption).foregroundStyle(.secondary)
-                    if let source = idea.source, let link = idea.sourceUrl.flatMap(URL.init(string:)), link.scheme == "https" {
-                        Link(source, destination: link).font(.caption)
-                    }
-                }
-            }
-            ForEach(energy.needs, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-        }
-        .card()
     }
 }
 

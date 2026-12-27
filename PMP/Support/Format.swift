@@ -11,6 +11,11 @@ enum Format {
         amount.formatted(.currency(code: currency))
     }
 
+    /// For estimates and axes: no cents.
+    static func whole(_ amount: Decimal, currency: String) -> String {
+        amount.formatted(.currency(code: currency).precision(.fractionLength(0)))
+    }
+
     /// "2027-03-01" -> "Mar 1, 2027", as a calendar day: never shifted by the time zone.
     static func day(_ iso: String?) -> String {
         guard let date = calendarDate(iso) else { return iso ?? "—" }

@@ -253,9 +253,10 @@ private struct CompleteSheet: View {
                         if adding {
                             HStack { ProgressView(); Text("Adding photos…").foregroundStyle(.secondary) }
                         } else {
+                            // Worked out here: the picker's label is made outside the main actor
+                            let prompt = finishedCount == 0 ? "Add photos of the finished work" : "Add more photos"
                             PhotosPicker(selection: $finished, maxSelectionCount: 4, matching: .images) {
-                                Label(finishedCount == 0 ? "Add photos of the finished work" : "Add more photos",
-                                      systemImage: "camera")
+                                Label(prompt, systemImage: "camera")
                             }
                         }
                         if finishedCount > 0 {

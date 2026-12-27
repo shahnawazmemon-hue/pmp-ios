@@ -66,8 +66,10 @@ struct InspectionView: View {
                     if busy {
                         HStack { ProgressView(); Text("Adding…").foregroundStyle(.secondary) }
                     } else {
+                        // Worked out here: the picker's label is made outside the main actor
+                        let place = roomName.isEmpty ? "room" : roomName.lowercased()
                         PhotosPicker(selection: $picked, maxSelectionCount: 10, matching: .images) {
-                            Label("Choose photos of the \(roomName.isEmpty ? "room" : roomName.lowercased())", systemImage: "camera")
+                            Label("Choose photos of the \(place)", systemImage: "camera")
                         }
                         .disabled(roomName.isEmpty)
                     }

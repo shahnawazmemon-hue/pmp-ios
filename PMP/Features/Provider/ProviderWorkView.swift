@@ -181,7 +181,7 @@ private struct StatusCard: View {
             }
             switch provider.status {
             case "VERIFIED":
-                Toggle(isOn: Binding(get: { provider.available }, set: toggle)) {
+                Toggle(isOn: Binding(get: { provider.available }, set: { toggle($0) })) {
                     VStack(alignment: .leading) {
                         Text(provider.available ? "Online" : "Offline").font(.body.weight(.semibold))
                         Text(provider.available ? "You get job offers within \(Int(provider.serviceRadiusKm)) km."

@@ -271,7 +271,7 @@ struct AddBillView: View {
                     TextField("Amount", value: $line.amount, format: .number).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
                 if let usage = line.usage {
-                    Text("\(usage) \(line.usageUnit ?? "") used").font(.caption).foregroundStyle(.secondary)
+                    Text("\(usage.formatted()) \(line.usageUnit ?? "") used").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .onDelete { parts.remove(atOffsets: $0) }

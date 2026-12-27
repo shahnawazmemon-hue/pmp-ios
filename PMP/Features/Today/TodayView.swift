@@ -11,6 +11,7 @@ struct TodayView: View {
     @State private var home: Loadable<HomeDashboard> = .loading
     /// A screening the applicant opened (from this page or a notification).
     @State private var screening: ScreeningLink?
+    @State private var showingOwnerAccount = false
 
     var body: some View {
         NavigationStack {
@@ -31,12 +32,18 @@ struct TodayView: View {
                 .refreshable { await load() }
             }
             .navigationTitle(model.organization?.orgName ?? "Today")
+            .navigationDestination(isPresented: $showingOwnerAccount) { OwnerAccountView() }
         }
         .task(id: "\(model.organization?.orgId ?? "-")/\(model.signInRevision)") { await load() }
         .onChange(of: model.route, initial: true) { _, route in
             if case .screening(let id)? = route {
                 model.route = nil
                 screening = ScreeningLink(id: id)
+                return
+            }
+            if route == .ownerAccount {
+                model.route = nil
+                showingOwnerAccount = true
                 return
             }
             if route != nil { Task { await load() } }   // something happened: the numbers may have moved
@@ -54,7 +61,7 @@ struct TodayView: View {
             switch role {
             case "HOMEOWNER": if let h = home.homeowner { HomeownerSection(home: h, reload: load) }
             case "STAFF": if let s = home.staff { StaffSection(staff: s, reload: load) }
-            case "OWNER": if let o = home.owner { OwnerSection(owner: o) }
+            case "OWNER": if let o = home.owner { OwnerSection(owner: o) { showingOwnerAccount = true } }
             case "TENANT": if let t = home.tenant { TenantSection(tenant: t, openHome: { open(.home) }, go: go) }
             case "VENDOR": if let v = home.vendor { VendorSection(vendor: v, openJobs: { open(.jobs) }, go: go) }
             case "PROVIDER": if let p = home.provider { ProviderSection(provider: p, openWork: { open(.work) }, go: go) }
@@ -214,8 +221,26 @@ private struct StaffSection: View {
 
 private struct OwnerSection: View {
     let owner: HomeDashboard.Owner
+    let openAccount: () -> Void
 
     var body: some View {
+        if let owed = owner.payoutBalance {
+            Button(action: openAccount) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Owed to you").font(.caption).foregroundStyle(.secondary)
+                        Text(Format.money(owed)).font(.title2.bold())
+                        Text(owner.payoutAccount == true ? "Statements and payments" : "Choose where to be paid")
+                            .font(.caption).foregroundStyle(owner.payoutAccount == true ? Color.secondary : Color.orange)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .card()
+        }
         Tiles {
             Tile(label: "Your share this month", value: Format.money(owner.monthNet),
                  hint: "\(Format.money(owner.month)) in · \(Format.money(owner.monthExpenses)) out")

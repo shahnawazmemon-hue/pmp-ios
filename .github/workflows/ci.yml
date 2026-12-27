@@ -74,6 +74,7 @@ jobs:
           status=$?
           # The full log is long: the errors, the tests and the outcome here, everything in the artifact on failure
           grep -E "error:|Test (Suite|Case) .*(passed|failed)|Test run with|✔|✘|\*\* (BUILD|TEST) " xcodebuild.log || true
+          echo "== warnings"; grep -E "(PMP(Tests)?/.*warning:|WebAuthenticationSession|^Stack dump|^[0-9]+\.\s)" xcodebuild.log | sort -u || true; xcodebuild -version
           [ "$status" -eq 0 ] || tail -60 xcodebuild.log
           exit "$status"
 

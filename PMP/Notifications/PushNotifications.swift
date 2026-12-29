@@ -15,6 +15,8 @@ enum Route: Hashable {
     case marketplace
     /// A credit and background check waiting for the applicant ("/homes/screenings/{id}").
     case screening(String)
+    /// A property owner's statements and payments ("/my-properties").
+    case ownerAccount
 
     var tab: AppTab {
         switch self {
@@ -23,6 +25,7 @@ enum Route: Hashable {
         case .lease: .home
         case .marketplace: .jobs
         case .screening: .today
+        case .ownerAccount: .today
         }
     }
 }
@@ -90,11 +93,12 @@ enum Push {
     }
 
     /// What a notification's link is about: "/work-orders/{id}", "/service-requests/{id}",
-    /// "/leases/{id}" and "/leases/{id}/balance" or "/charges" (the lease shows both), and "/marketplace/me".
+    /// "/leases/{id}" and "/leases/{id}/balance" or "/charges" (the lease shows both), "/marketplace/me" and "/my-properties".
     static func route(for link: String?) -> Route? {
         guard let link, let path = URLComponents(string: link)?.path else { return nil }
         let parts = path.split(separator: "/").map(String.init)
         if parts == ["marketplace", "me"] { return .marketplace }
+        if parts == ["my-properties"] { return .ownerAccount }
         if parts.count == 3, parts[0] == "homes", parts[1] == "screenings", !parts[2].isEmpty { return .screening(parts[2]) }
         guard parts.count >= 2, !parts[1].isEmpty else { return nil }
         switch parts[0] {

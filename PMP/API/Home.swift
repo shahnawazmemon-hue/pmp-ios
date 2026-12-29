@@ -78,6 +78,9 @@ struct HomeDashboard: Codable, Hashable {
         var openRepairs: [HomeItem]
         var repairCostsThisYear: Money?
         var letters: [HomeItem]
+        /// Owed on approved statements; absent before the first one, and from older servers.
+        var payoutBalance: Money?
+        var payoutAccount: Bool?
     }
 
     struct TenantHome: Codable, Hashable, Identifiable {

@@ -408,6 +408,7 @@ struct APITests {
         #expect(Push.route(for: "/service-requests/1b2c") == .request("1b2c"))
         #expect(Push.route(for: "/leases/9d/balance") == .lease("9d"))
         #expect(Push.route(for: "/marketplace/me") == .marketplace)
+        #expect(Push.route(for: "/my-properties") == .ownerAccount)
         #expect(Push.tab(for: "/marketplace/me") == .jobs)
         #expect(Push.route(for: "/marketplace/providers") == nil)
         #expect(Push.route(for: "/leases/9d/charges") == .lease("9d"))
